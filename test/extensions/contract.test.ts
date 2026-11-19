@@ -17,6 +17,7 @@ describe("extension defaults", () => {
       owners: { signupPath: null, passwordResetPath: null },
       instance: { showInfo: true, feedbackUrl: "https://github.com/ugolbck/supaffi/issues/new/choose" },
       domains: { requireOwnershipProof: false, reserved: [] },
+      outbound: { blockPrivateAddresses: false },
     });
   });
 
@@ -63,6 +64,7 @@ describe("an installed build", () => {
       owners: { signupPath: null, passwordResetPath: null },
       instance: { showInfo: false, feedbackUrl: "https://github.com/ugolbck/supaffi/issues/new/choose" },
       domains: { requireOwnershipProof: false, reserved: [] },
+      outbound: { blockPrivateAddresses: false },
     });
   });
 
