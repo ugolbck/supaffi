@@ -10,6 +10,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- Extensions: `owners.serves`, a server hook that decides whether an Owner's
+  products are served to the public. When it says no, the tracking script is
+  empty, click tracking answers not found, payment events are dropped with a
+  200 so the provider keeps the endpoint, the domain gets no certificate, and
+  the affiliate pages show the program as paused while their actions change
+  nothing. The Owner's dashboard is unaffected. Defaults to served.
+
+### Changed
+
+- Outgoing Stripe calls use API version 2026-11-18.endive (no breaking
+  changes from 2026-09-30.endive). Next.js 16.5, TypeScript 6.
+
 ### Security
 
 - The container runs as an unprivileged user instead of root, and takes
@@ -19,11 +33,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Updated dependencies with known advisories: the migration tool's
   `deepmerge-ts` and `effect`, and `minimatch` and `cross-spawn` in the build
   tools.
-
-### Changed
-
-- Outgoing Stripe calls use API version 2026-11-18.endive (no breaking
-  changes from 2026-09-30.endive). Next.js 16.5, TypeScript 6.
 
 ## 0.10.0
 

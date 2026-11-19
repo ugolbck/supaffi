@@ -1,4 +1,4 @@
-import { requireAffiliate } from "@/lib/affiliateAuth";
+import { requireAffiliate } from "@/app/affiliates/requireAffiliate";
 import { getAffiliateMetrics } from "@/lib/analytics";
 import { getAffiliatePayoutDetails, listAffiliatePayments } from "@/lib/affiliate";
 import { payableShortfalls, shortfallKey } from "@/lib/payoutMinimum";
