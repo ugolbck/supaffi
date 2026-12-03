@@ -1,3 +1,7 @@
+import type { Instrumentation } from "next";
+import { installedErrors } from "@/extensions/installed-errors";
+import type { ReportedError, ReportedRequest } from "@/extensions/types";
+
 const globalForWorker = globalThis as unknown as { supaffiWorkerStarted?: boolean };
 
 // Next.js's official startup hook — called once when a server instance is
@@ -18,6 +22,8 @@ const globalForWorker = globalThis as unknown as { supaffiWorkerStarted?: boolea
 // that is what this file reaches. `@/lib/setupToken` is fine: it imports only
 // `node:crypto`, which Edge warns about but resolves.
 export async function register(): Promise<void> {
+  // A failing or slow hook must not keep the worker from starting.
+  await runHook("startup", () => installedErrors.register?.());
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (globalForWorker.supaffiWorkerStarted) return; // dev-mode Fast Refresh guard, same pattern as db.ts
   globalForWorker.supaffiWorkerStarted = true;
@@ -32,6 +38,69 @@ export async function register(): Promise<void> {
 
   const { startWorker } = await import("@/lib/worker");
   startWorker();
+}
+
+// Every error the server catches while handling a request. Logged by Next as
+// before; an installed hook sees it too, reduced so that whatever it forwards
+// the error to never receives a sign-in cookie or a token from a query string.
+// The error response waits on this, so a slow hook is cut off.
+export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
+  const hook = installedErrors.onRequestError;
+  if (!hook) return;
+  await runHook("request error", () =>
+    hook(reportedError(error), reportedRequest(request), {
+      routerKind: context.routerKind,
+      routePath: context.routePath,
+      routeType: context.routeType,
+      renderSource: context.renderSource,
+      revalidateReason: context.revalidateReason,
+    })
+  );
+};
+
+const HOOK_TIMEOUT_MS = 2000;
+
+// Headers that say what made the request and nothing about who sent it. Never
+// cookie or authorization (the session), referer (the previous URL, query
+// string included), or forwarding headers (client addresses).
+const REPORTED_HEADERS = ["user-agent", "accept", "accept-language", "content-type"];
+
+async function runHook(name: string, call: () => void | Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<"timed out">((resolve) => {
+    timer = setTimeout(() => resolve("timed out"), HOOK_TIMEOUT_MS);
+  });
+  try {
+    if ((await Promise.race([Promise.resolve().then(call), timedOut])) === "timed out") {
+      console.error(`[instrumentation] ${name} hook took over ${HOOK_TIMEOUT_MS}ms, not waiting for it`);
+    }
+  } catch (err) {
+    console.error(`[instrumentation] ${name} hook failed`, err);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Only the error's own fields: a `cause` or anything else attached to it may
+// hold request data.
+function reportedError(error: unknown): ReportedError {
+  if (!(error instanceof Error)) return { name: "Error", message: String(error) };
+  const digest = (error as { digest?: unknown }).digest;
+  return {
+    name: error.name,
+    message: error.message,
+    ...(typeof digest === "string" ? { digest } : {}),
+    ...(error.stack ? { stack: error.stack } : {}),
+  };
+}
+
+function reportedRequest(request: Parameters<Instrumentation.onRequestError>[1]): ReportedRequest {
+  const headers: ReportedRequest["headers"] = {};
+  for (const [key, value] of Object.entries(request.headers)) {
+    const name = key.toLowerCase();
+    if (value !== undefined && REPORTED_HEADERS.includes(name)) headers[name] = value;
+  }
+  return { path: request.path.split(/[?#]/)[0], method: request.method, headers };
 }
 
 // Printed before the worker starts so it is the first thing an operator sees
