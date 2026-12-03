@@ -1,7 +1,16 @@
 import { Prisma } from "@prisma/client";
 import type { Email } from "@prisma/client";
 import { db } from "@/lib/db";
-import { clearMailFailure, mailErrorText, sendWith, smtpSettings, type SmtpSettings } from "@/lib/mail";
+import {
+  clearMailFailure,
+  countedSends,
+  DAILY_LIMIT_ERROR,
+  mailErrorText,
+  sendWith,
+  sendWithinLimit,
+  smtpSettings,
+  type SmtpSettings,
+} from "@/lib/mail";
 
 const BATCH_SIZE = 20;
 // Retries double from a minute; the seventh failure is the last, about an
@@ -11,6 +20,9 @@ const BATCH_SIZE = 20;
 const MAX_ATTEMPTS = 7;
 const BASE_BACKOFF_MS = 60_000;
 const CLAIM_LEASE_SECONDS = 5 * 60;
+// The shortest wait for an email held by the Owner's daily limit.
+const LIMIT_RETRY_MS = 15 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 // The same SKIP LOCKED claim as the webhook queue (claim.ts), lease included,
 // so a worker that dies mid-send leaves the row to be claimed again. Like
@@ -66,6 +78,38 @@ async function retryLater(email: Email, message: string): Promise<void> {
   }
 }
 
+/**
+ * Held back by the Owner's daily limit on the platform's server: back in the
+ * queue until there is room, the claim's attempt given back, since nothing
+ * was tried.
+ */
+async function holdForLimit(email: Email, until: Date): Promise<void> {
+  await db.email.updateMany({
+    where: { id: email.id },
+    data: { status: "PENDING", attempts: { decrement: 1 }, lastError: DAILY_LIMIT_ERROR, nextAttemptAt: until },
+  });
+}
+
+/**
+ * When the Owner's limit has room again: once the oldest send it counts
+ * leaves the 24 hours. Everything else of theirs waiting for the platform's
+ * server moves there in one go, so one Owner's backlog does not fill every
+ * batch and hold up everyone else's email.
+ */
+async function holdOwner(ownerId: string): Promise<Date> {
+  const oldest = await db.email.findFirst({ where: countedSends(ownerId), orderBy: { sentAt: "asc" }, select: { sentAt: true } });
+  const until = new Date(Math.max((oldest?.sentAt?.getTime() ?? 0) + DAY_MS, Date.now() + LIMIT_RETRY_MS));
+  await db.email.updateMany({
+    where: {
+      status: "PENDING",
+      nextAttemptAt: { lt: until },
+      merchant: { ownerId, OR: [{ smtpHost: null }, { smtpPort: null }, { mailFrom: null }] },
+    },
+    data: { lastError: DAILY_LIMIT_ERROR, nextAttemptAt: until },
+  });
+  return until;
+}
+
 export async function sendDueEmails(send: typeof sendWith = sendWith): Promise<void> {
   const batch = await claimEmails();
   // Read once per product per batch: most batches are one product.
@@ -73,6 +117,8 @@ export async function sendDueEmails(send: typeof sendWith = sendWith): Promise<v
   // A product whose server could not be reached: the rest of its batch waits
   // for the next try instead of each one waiting out the same timeout.
   const unreachable = new Map<string, string>();
+  // Owners at their daily limit, and when it has room again.
+  const heldUntil = new Map<string, Date>();
 
   for (const email of batch) {
     if (!servers.has(email.merchantId)) {
@@ -98,16 +144,40 @@ export async function sendDueEmails(send: typeof sendWith = sendWith): Promise<v
       await retryLater(email, skipped);
       continue;
     }
+    const platform = server.platform;
+    const until = platform && heldUntil.get(platform.ownerId);
+    if (until) {
+      await holdForLimit(email, until);
+      continue;
+    }
+    let sent = true;
     try {
-      await send(server, email);
-      await db.email.updateMany({ where: { id: email.id }, data: { status: "SENT", sentAt: new Date(), lastError: null, ...DONE } });
-      await clearMailFailure(email.merchantId);
+      // Replies reach the Owner; an email to the Owner needs no Reply-To.
+      const toOwner = email.to.toLowerCase() === platform?.replyTo.toLowerCase();
+      const message = platform && !toOwner ? { ...email, replyTo: platform.replyTo } : email;
+      const markSent = (client: Prisma.TransactionClient) =>
+        client.email.updateMany({
+          where: { id: email.id },
+          data: { status: "SENT", sentAt: new Date(), lastError: null, ...(platform ? { sentByPlatform: true } : {}), ...DONE },
+        });
+      if (platform) {
+        sent = await sendWithinLimit(platform, () => send(server, message), markSent);
+      } else {
+        await send(server, message);
+        await markSent(db);
+      }
+      if (sent) await clearMailFailure(email.merchantId);
     } catch (err) {
       const message = mailErrorText(err, server);
       const code = (err as { code?: string }).code ?? "";
       console.error(`[worker] email ${email.id} failed: ${message}`, code);
       if (["ECONNECTION", "ETIMEDOUT", "ESOCKET", "EDNS", "EAUTH"].includes(code)) unreachable.set(email.merchantId, message);
       await retryLater(email, message);
+    }
+    if (!sent && platform) {
+      const until = await holdOwner(platform.ownerId);
+      heldUntil.set(platform.ownerId, until);
+      await holdForLimit(email, until);
     }
   }
 }
