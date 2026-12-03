@@ -31,8 +31,16 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
+    # Healthy once the local root exists and is readable by the app, which runs
+    # as an unprivileged user. Only the root certificate is opened up, never
+    # its key.
     healthcheck:
-      test: ["CMD", "test", "-f", "/data/caddy/pki/authorities/local/root.crt"]
+      test:
+        - CMD-SHELL
+        - >-
+          test -f /data/caddy/pki/authorities/local/root.crt
+          && chmod a+x /data/caddy /data/caddy/pki /data/caddy/pki/authorities /data/caddy/pki/authorities/local
+          && chmod a+r /data/caddy/pki/authorities/local/root.crt
       interval: 1s
       timeout: 2s
       retries: 30

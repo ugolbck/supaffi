@@ -3,6 +3,7 @@ import { staticExt } from "@/extensions/static";
 import { ConcurrencyLimitError, hashPassword, verifyAgainstNoAccount, verifyPassword } from "@/lib/password";
 import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import { isUniqueConstraintError } from "@/lib/prismaErrors";
+import { reservePasswordCheck } from "@/lib/loginThrottle";
 
 // Lives in its own module so the startup hook can reach it without dragging
 // Argon2 into the Edge instrumentation bundle. Re-exported here so every
@@ -106,6 +107,8 @@ export async function verifyOwnerCredentials(
   return checkOwnerPassword(await findOwnerForLogin(email), password);
 }
 
+const TOO_MANY_CHECKS = "Too many tries. Wait a few minutes and try again.";
+
 async function ownerWithVerifiedPassword(
   ownerId: string,
   currentPassword: string
@@ -115,8 +118,14 @@ async function ownerWithVerifiedPassword(
     select: { id: true, passwordHash: true },
   });
   if (!owner) return { error: "Account not found" };
-  const ok = await verifyPassword(currentPassword, owner.passwordHash);
-  if (!ok) return { error: "That password is not right" };
+  if (!reservePasswordCheck(owner.id)) return { error: TOO_MANY_CHECKS };
+  try {
+    const ok = await verifyPassword(currentPassword, owner.passwordHash);
+    if (!ok) return { error: "That password is not right" };
+  } catch (err) {
+    if (err instanceof ConcurrencyLimitError) return { error: TOO_MANY_CHECKS };
+    throw err;
+  }
   return { id: owner.id };
 }
 

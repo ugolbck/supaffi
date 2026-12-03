@@ -66,6 +66,17 @@ const perEmail = windowLimit({
   eviction: "fewestHits",
 });
 
+// The current-password check behind changing the email or the password. It
+// runs inside a signed-in session, so the address limits above do not apply,
+// but a stolen session could otherwise guess the password without limit and
+// then lock the Owner out by changing it.
+const perOwnerCheck = windowLimit({
+  name: "owner-password-check",
+  windowMs: WINDOW_MS,
+  max: 10,
+  maxTracked: 5000,
+});
+
 // Matches verifyOwnerCredentials, or `Bob@x.com` and `bob@x.com` would be two
 // separate budgets for one account.
 function normalize(email: string): string {
@@ -108,6 +119,14 @@ export function reserveLoginAttempt(
 }
 
 /**
+ * Counts a current-password check by a signed-in Owner and says whether it may
+ * go on to the hash. A refused check is not counted.
+ */
+export function reservePasswordCheck(ownerId: string, now: number = Date.now()): boolean {
+  return takeFromEach([[perOwnerCheck, ownerId]], now);
+}
+
+/**
  * Called after a successful login. Clears only the address the Owner signed in
  * from: clearing the email limit too would hand a guesser running from other
  * addresses a fresh budget every time the Owner logs in.
@@ -121,4 +140,5 @@ export function resetLoginThrottle(): void {
   perClient.reset();
   perAddress.reset();
   perEmail.reset();
+  perOwnerCheck.reset();
 }

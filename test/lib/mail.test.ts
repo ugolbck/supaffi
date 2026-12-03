@@ -160,6 +160,8 @@ describe("mail settings", () => {
 
 describe("sending", () => {
   beforeEach(clearAll);
+  // Left behind, these rows keep the next file from clearing its Owners.
+  afterAll(clearAll);
 
   async function queued(merchantId: string) {
     return db.email.create({

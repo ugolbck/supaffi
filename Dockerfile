@@ -29,13 +29,19 @@ RUN npm run build
 # this platform in its postinstall.
 FROM node:24-alpine AS migrator
 WORKDIR /migrator
-COPY package-lock.json ./
-RUN node -e 'const v = require("./package-lock.json").packages["node_modules/prisma"].version; require("fs").writeFileSync("package.json", JSON.stringify({ private: true, dependencies: { prisma: v } }))' \
+COPY package.json package-lock.json ./
+# The app's overrides come along: they pin patched versions of the CLI's own
+# dependencies, which a bare install would otherwise resolve fresh.
+RUN node -e 'const v = require("./package-lock.json").packages["node_modules/prisma"].version; const { overrides } = require("./package.json"); delete overrides.nodemailer; require("fs").writeFileSync("package.json", JSON.stringify({ private: true, dependencies: { prisma: v }, overrides }))' \
+  && rm package-lock.json \
   && npm install --no-audit --no-fund
 
 FROM node:24-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+
+# The base image can lag behind Alpine's security fixes (OpenSSL, zlib).
+RUN apk upgrade --no-cache
 
 # Baked in at build time by the release workflow, which takes it from the git
 # tag. Defaults to "dev" so a locally built image is never mistaken for a
@@ -55,7 +61,12 @@ COPY --from=migrator /migrator/node_modules /opt/prisma/node_modules
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
   /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY docker/entrypoint.sh ./entrypoint.sh
-RUN chmod +x ./entrypoint.sh
+RUN chmod +x ./entrypoint.sh \
+  && mkdir -p .next/cache && chown -R node:node .next/cache
+
+# The server and the migration need no root. The code stays owned by root, so
+# a compromised process cannot rewrite it; only Next's cache is writable.
+USER node
 
 EXPOSE 3000
 ENTRYPOINT ["./entrypoint.sh"]

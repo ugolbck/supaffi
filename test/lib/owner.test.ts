@@ -187,6 +187,17 @@ describe.skipIf(!hasDatabase)("owner", () => {
       }
     });
 
+    it("stops checking the current password after ten tries in a session", async () => {
+      const owner = await createOwner("first@example.com", "correct horse battery");
+      for (let i = 0; i < 10; i++) {
+        expect((await changeOwnerPassword(owner.id, "wrong", "a much longer new one"))?.error).toMatch(/not right/);
+      }
+      // The right password is refused too, so guessing gains nothing.
+      expect((await changeOwnerPassword(owner.id, "correct horse battery", "a much longer new one"))?.error).toMatch(/Too many tries/);
+      expect((await changeOwnerEmail(owner.id, "correct horse battery", "second@example.com"))?.error).toMatch(/Too many tries/);
+      expect(await verifyOwnerCredentials("first@example.com", "correct horse battery")).not.toBeNull();
+    });
+
     it("refuses a short new password", async () => {
       const owner = await createOwner("first@example.com", "correct horse battery");
       const result = await changeOwnerPassword(owner.id, "correct horse battery", "short");
