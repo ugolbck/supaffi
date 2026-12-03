@@ -251,6 +251,106 @@ describe("the Owner's daily limit", () => {
   });
 });
 
+describe("the daily limit with a large backlog", () => {
+  beforeEach(() => install({ ...PLATFORM, dailyLimitPerOwner: 2 }));
+
+  it("holds the whole backlog of an Owner at the limit, so another Owner's email still goes out", async () => {
+    const { mail, worker } = await load();
+    const busy = await product();
+    const quiet = await product();
+    await sentEarlier(busy.merchant.id, 1);
+    const oldest = await sentEarlier(busy.merchant.id, 2);
+    const older = new Date(Date.now() - 60 * 60_000);
+    await db.email.createMany({
+      data: Array.from({ length: 100 }, (_, i) => ({
+        merchantId: busy.merchant.id,
+        dedupeKey: `paid:${i}`,
+        to: "a@example.com",
+        fromName: "Product",
+        subject: "Paid",
+        text: "t",
+        html: "h",
+        nextAttemptAt: older,
+        createdAt: older,
+      })),
+    });
+    const theirs = await queued(quiet.merchant.id);
+    const send = vi.fn(async () => {});
+
+    await worker.sendDueEmails(send);
+    await worker.sendDueEmails(send);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((await db.email.findUniqueOrThrow({ where: { id: theirs.id } })).status).toBe("SENT");
+    const held = await db.email.findMany({ where: { merchantId: busy.merchant.id, status: { not: "SENT" } } });
+    expect(held).toHaveLength(100);
+    // Held until the older of the two counted sends leaves the 24 hours.
+    const until = oldest.sentAt!.getTime() + 24 * 60 * 60_000;
+    for (const email of held) {
+      expect(email).toMatchObject({ status: "PENDING", attempts: 0, lastError: mail.DAILY_LIMIT_ERROR });
+      expect(email.nextAttemptAt.getTime()).toBe(until);
+    }
+  });
+
+  it("holds the limit when sends to one Owner run side by side", async () => {
+    const { mail } = await load();
+    const { owner, merchant } = await product();
+    const platform = { ownerId: owner.id, replyTo: owner.email, dailyLimit: 2 };
+    const send = vi.fn(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    const record = (tx: Parameters<Parameters<typeof db.$transaction>[0]>[0]) =>
+      tx.email.create({
+        data: { merchantId: merchant.id, dedupeKey: crypto.randomUUID(), to: "a@example.com", fromName: "P", subject: "s", text: "", html: "", status: "SENT", sentAt: new Date(), sentByPlatform: true },
+      });
+
+    const results = await Promise.all(Array.from({ length: 5 }, () => mail.sendWithinLimit(platform, send, record)));
+
+    expect(results.filter(Boolean)).toHaveLength(2);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the settings test email through the platform server", () => {
+  const test = vi.fn(async () => {});
+
+  beforeEach(async () => {
+    install({ ...PLATFORM, dailyLimitPerOwner: 2 });
+    test.mockClear();
+    (await import("@/lib/mail")).resetTestEmailThrottle();
+    vi.resetModules();
+  });
+
+  it("counts toward the Owner's daily limit", async () => {
+    const { mail } = await load();
+    const { owner, merchant } = await product();
+
+    expect(await mail.sendTestEmail(owner.id, merchant.id, test)).toEqual({ sentTo: owner.email });
+    expect(await db.email.findFirstOrThrow()).toMatchObject({ status: "SENT", sentByPlatform: true, merchantId: merchant.id });
+    expect(await db.email.count({ where: mail.countedSends(owner.id) })).toBe(1);
+  });
+
+  it("is refused once the Owner reached the limit", async () => {
+    const { mail } = await load();
+    const { owner, merchant } = await product();
+    await sentEarlier(merchant.id, 1);
+    await sentEarlier(merchant.id, 1);
+
+    expect(await mail.sendTestEmail(owner.id, merchant.id, test)).toEqual({ error: "You reached the daily sending limit. Try again later." });
+    expect(test).not.toHaveBeenCalled();
+  });
+
+  it("is throttled per Owner", async () => {
+    install(PLATFORM);
+    const { mail } = await load();
+    const { owner, merchant } = await product();
+
+    for (let i = 0; i < 5; i++) expect(await mail.sendTestEmail(owner.id, merchant.id, test)).toEqual({ sentTo: owner.email });
+    expect(await mail.sendTestEmail(owner.id, merchant.id, test)).toEqual({ error: "Too many test emails. Try again later." });
+    expect(test).toHaveBeenCalledTimes(5);
+    const other = await product();
+    expect(await mail.sendTestEmail(other.owner.id, other.merchant.id, test)).toEqual({ sentTo: other.owner.email });
+  });
+});
+
 describe("internal addresses", () => {
   const createTransport = vi.fn();
   const lookup = vi.fn();

@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { decrypt, encrypt } from "@/lib/crypto";
 import { blocksPrivateAddresses, PrivateAddressError, publicAddresses } from "@/lib/outboundAddress";
+import { takeFromEach, windowLimit } from "@/lib/rateLimit";
 import { staticExt } from "@/extensions/static";
 
 /**
@@ -307,6 +308,98 @@ export type MailSwitch = (typeof MAIL_SWITCHES)[number];
 export async function setMailSwitch(ownerId: string, merchantId: string, name: MailSwitch, on: boolean): Promise<void> {
   if (!MAIL_SWITCHES.includes(name)) return;
   await db.merchant.updateMany({ where: { id: merchantId, ownerId }, data: { [name]: on } });
+}
+
+/**
+ * Sends a test to the Owner straight away rather than queued, through the
+ * product's server or the platform's. Through the platform's it counts toward
+ * the Owner's daily limit like any other email, and is throttled on top.
+ */
+export async function sendTestEmail(
+  ownerId: string,
+  merchantId: string,
+  test: (settings: SmtpSettings, to: string, product: string) => Promise<void>
+): Promise<{ error: string } | { sentTo: string }> {
+  const product = await ownedProduct(ownerId, merchantId);
+  const settings = product ? await smtpSettings(merchantId) : null;
+  if (!product || !settings) return { error: "Email is off" };
+  const to = product.owner.email;
+  try {
+    if (!settings.platform) {
+      await test(settings, to, product.name);
+    } else {
+      if (!takeFromEach([[testsPerOwner, ownerId]], Date.now())) return { error: "Too many test emails. Try again later." };
+      const sent = await sendWithinLimit(
+        settings.platform,
+        () => test(settings, to, product.name),
+        (tx) =>
+          tx.email.create({
+            data: {
+              merchantId,
+              dedupeKey: `test:${crypto.randomUUID()}`,
+              to,
+              fromName: product.name,
+              subject: "Test",
+              text: "",
+              html: "",
+              status: "SENT",
+              sentAt: new Date(),
+              sentByPlatform: true,
+            },
+          })
+      );
+      if (!sent) return { error: "You reached the daily sending limit. Try again later." };
+    }
+  } catch (err) {
+    return { error: mailErrorText(err, settings) };
+  }
+  await clearMailFailure(merchantId);
+  return { sentTo: to };
+}
+
+const testsPerOwner = windowLimit({ name: "test-email-owner-hour", windowMs: 60 * 60_000, max: 5, maxTracked: 5000 });
+
+/** Test seam. Never called by application code. */
+export function resetTestEmailThrottle(): void {
+  testsPerOwner.reset();
+}
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/** The sends the Owner's daily limit counts: through the platform's server, in the last 24 hours. */
+export function countedSends(ownerId: string) {
+  return { sentByPlatform: true, sentAt: { gte: new Date(Date.now() - DAY_MS) }, merchant: { ownerId } } satisfies Prisma.EmailWhereInput;
+}
+
+/**
+ * One send through the platform's server, under the Owner's daily limit.
+ * `record` marks it sent, sentByPlatform set, in the same transaction, and a
+ * lock per Owner is held from the count to the record, so workers sending
+ * side by side cannot go over the limit between them. False, with nothing
+ * sent, when the Owner is at the limit.
+ */
+export async function sendWithinLimit(
+  platform: NonNullable<SmtpSettings["platform"]>,
+  send: () => Promise<void>,
+  record: (tx: Prisma.TransactionClient) => Promise<unknown>
+): Promise<boolean> {
+  const limit = platform.dailyLimit;
+  if (limit === null) {
+    await send();
+    await record(db);
+    return true;
+  }
+  return db.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`platform-mail:${platform.ownerId}`}, 0))`;
+      if ((await tx.email.count({ where: countedSends(platform.ownerId) })) >= limit) return false;
+      await send();
+      await record(tx);
+      return true;
+    },
+    // Long enough to wait out another worker's send to this Owner, then make its own.
+    { timeout: 2 * 60_000 }
+  );
 }
 
 /** A send that went through: whatever failed before works again. */
