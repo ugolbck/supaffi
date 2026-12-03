@@ -30,6 +30,7 @@ Static (`staticExt`): `owners.signupPath`, `owners.passwordResetPath`, `instance
 `domains.requireOwnershipProof`, `domains.reserved`, `outbound.blockPrivateAddresses`.
 Server (`ext`): `dashboard.gate`, `dashboard.banner`, `account.sections`, `owners.canUse`, `owners.serves`.
 Startup (`installedErrors`, called from `src/instrumentation.ts`, bundled for Edge too): `register`, `onRequestError`.
+`onRequestError` gets the request reduced in core (no cookies, auth or query strings); keep it that way. Both get 2 seconds.
 Browser (`installedClient`, called from `src/instrumentation-client.ts`): `start`.
 Core API: `createOwnerAccount`, `findOwnerByEmail`, `getOwnerAccount`, `setOwnerPassword`,
 `listOwnerMerchants`, `currentOwnerId`, `signInOwner`, `isMerchantDomain`.

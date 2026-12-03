@@ -414,15 +414,64 @@ describe("errors.register and errors.onRequestError", () => {
     expect(register).toHaveBeenCalledOnce();
   });
 
+  const context = { routerKind: "App Router", routePath: "/x", routeType: "render", renderSource: "react-server-components", revalidateReason: undefined } as const;
+
   it("passes every request error to the installed hook", async () => {
     const onRequestError = vi.fn();
     vi.doMock("@/extensions/installed-errors", () => ({ installedErrors: { onRequestError } }));
     const instrumentation = await import("@/instrumentation");
-    const error = new Error("installed error");
-    const request = { path: "/x", method: "GET", headers: {} };
-    const context = { routerKind: "App Router", routePath: "/x", routeType: "render", renderSource: "react-server-components", revalidateReason: undefined } as const;
+    const error = Object.assign(new Error("installed error"), { digest: "123" });
+    await instrumentation.onRequestError(error, { path: "/x", method: "GET", headers: {} }, context);
+    expect(onRequestError).toHaveBeenCalledWith(
+      { name: "Error", message: "installed error", digest: "123", stack: error.stack },
+      { path: "/x", method: "GET", headers: {} },
+      context
+    );
+  });
+
+  it("keeps cookies, tokens in the query string and attached data from the hook", async () => {
+    const onRequestError = vi.fn();
+    vi.doMock("@/extensions/installed-errors", () => ({ installedErrors: { onRequestError } }));
+    const instrumentation = await import("@/instrumentation");
+    const error = new Error("installed error", { cause: { headers: { cookie: "session=s" } } });
+    const request = {
+      path: "/affiliates/password?token=secret#top",
+      method: "POST",
+      headers: {
+        "user-agent": "agent",
+        "accept-language": "en",
+        cookie: "session=s",
+        authorization: "Bearer t",
+        referer: "https://example.com/affiliates/password?token=secret",
+        "x-forwarded-for": "203.0.113.1",
+      },
+    };
     await instrumentation.onRequestError(error, request, context);
-    expect(onRequestError).toHaveBeenCalledWith(error, request, context);
+    const [reportedError, reportedRequest] = onRequestError.mock.calls[0];
+    expect(reportedError).not.toHaveProperty("cause");
+    expect(reportedRequest).toEqual({
+      path: "/affiliates/password",
+      method: "POST",
+      headers: { "user-agent": "agent", "accept-language": "en" },
+    });
+    expect(JSON.stringify(onRequestError.mock.calls)).not.toMatch(/secret|session=|Bearer|203\.0\.113/);
+  });
+
+  it("stops waiting for a hook that never finishes", async () => {
+    vi.useFakeTimers();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const never = () => new Promise<void>(() => {});
+    vi.doMock("@/extensions/installed-errors", () => ({ installedErrors: { register: never, onRequestError: never } }));
+    vi.stubEnv("NEXT_RUNTIME", "edge");
+    const instrumentation = await import("@/instrumentation");
+    const registered = instrumentation.register();
+    const reported = instrumentation.onRequestError(new Error("installed error"), { path: "/x", method: "GET", headers: {} }, context);
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(Promise.all([registered, reported])).resolves.toBeDefined();
+    expect(error).toHaveBeenCalledTimes(2);
+    vi.unstubAllEnvs();
+    error.mockRestore();
+    vi.useRealTimers();
   });
 });
 
