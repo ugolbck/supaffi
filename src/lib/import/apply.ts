@@ -55,17 +55,42 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/** The longest an email can be, and a name as long as anyone needs. */
+const MAX_EMAIL = 254;
+const MAX_NAME = 100;
+
+/** One bare address, as the other tool should have checked already. */
+function importEmail(raw: string): string | null {
+  const email = normalizeEmail(raw);
+  return email.length <= MAX_EMAIL && /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(email) ? email : null;
+}
+
+function importName(raw: string | null): string | null {
+  return raw?.trim().slice(0, MAX_NAME) || null;
+}
+
 function dateOr(value: string | null | undefined, fallback: Date): Date {
   const date = value ? new Date(value) : null;
   return date && !Number.isNaN(date.getTime()) ? date : fallback;
 }
 
 /**
- * The codes an affiliate's links use, written where free. A code another
- * product's affiliate holds, or once held, is not taken from them: it is
- * listed, and the affiliate gets a new code if left with none.
+ * The codes an affiliate's links use. A code another product's affiliate
+ * holds, or once held, is not taken from them: it is listed, and the affiliate
+ * gets a new code if left with none.
+ *
+ * A code another affiliate of this product holds goes to the imported
+ * affiliate, and the holder's link gets a new code. Old links carrying it are
+ * already out there and were shared by the imported affiliate, and a code is
+ * free to claim at signup, so leaving it would credit whoever claimed it first.
  */
-async function writeLinks(affiliateId: string, name: string | null, raw: string[], summary: ImportSummary): Promise<void> {
+async function writeLinks(
+  merchantId: string,
+  affiliateId: string,
+  name: string | null,
+  raw: string[],
+  summary: ImportSummary
+): Promise<void> {
   const wanted: string[] = [];
   for (const code of raw) {
     const clean = importCode(code);
@@ -77,14 +102,28 @@ async function writeLinks(affiliateId: string, name: string | null, raw: string[
     await lockLinkCodes(tx, codes);
     let hasPrimary = (await tx.affiliateLink.count({ where: { affiliateId, isPrimary: true } })) > 0;
     for (const code of codes) {
-      const existing = await tx.affiliateLink.findUnique({ where: { code }, select: { affiliateId: true } });
-      if (existing) {
-        if (existing.affiliateId !== affiliateId) summary.codesTaken.push(code);
-        continue;
-      }
-      if (await isCodeRetiredByAnother(tx, code, affiliateId)) {
+      const existing = await tx.affiliateLink.findUnique({
+        where: { code },
+        select: { id: true, affiliateId: true, affiliate: { select: { merchantId: true, name: true } } },
+      });
+      if (existing?.affiliateId === affiliateId) continue;
+      if (existing && existing.affiliate.merchantId !== merchantId) {
         summary.codesTaken.push(code);
         continue;
+      }
+      if (existing) {
+        const fresh = await generateLinkCode(existing.affiliate.name ?? "");
+        await lockLinkCodes(tx, [fresh]);
+        await tx.affiliateLink.update({ where: { id: existing.id }, data: { code: fresh } });
+        summary.codesMoved.push(code);
+      } else if (await isCodeRetiredByAnother(tx, code, affiliateId)) {
+        const retired = await tx.retiredLinkCode.findUnique({ where: { code }, select: { merchantId: true } });
+        if (retired?.merchantId !== merchantId) {
+          summary.codesTaken.push(code);
+          continue;
+        }
+        await tx.retiredLinkCode.delete({ where: { code } });
+        summary.codesMoved.push(code);
       }
       await tx.affiliateLink.create({ data: { affiliateId, code, isPrimary: !hasPrimary } });
       hasPrimary = true;
@@ -145,7 +184,9 @@ export async function applyImport(
     createdAffiliateIds: [],
     affiliatesCreated: 0,
     affiliatesMatched: 0,
+    affiliatesReset: 0,
     codesTaken: [],
+    codesMoved: [],
     codesInvalid: [],
     referrals: 0,
     subscriptionsLinked: 0,
@@ -166,38 +207,51 @@ export async function applyImport(
   // Affiliates, one per email, with their payout details and links.
   const affiliates = new Map<string, { id: string; programId: string }>();
   for (const source of fetched.affiliates) {
-    const email = normalizeEmail(source.email);
-    if (!email.includes("@")) continue;
+    const email = importEmail(source.email);
+    if (!email) continue;
+    const name = importName(source.name);
+    const payoutDetails = source.paypalEmail
+      ? composePayoutDetails("paypal", source.paypalEmail)
+      : source.wiseEmail
+        ? composePayoutDetails("wise", source.wiseEmail)
+        : null;
     let affiliate = await db.affiliate.findUnique({
       where: { merchantId_email: { merchantId: merchant.id, email } },
       select: { id: true, programId: true },
     });
-    if (affiliate) {
-      summary.affiliatesMatched += 1;
-    } else {
-      const payoutDetails = source.paypalEmail
-        ? composePayoutDetails("paypal", source.paypalEmail)
-        : source.wiseEmail
-          ? composePayoutDetails("wise", source.wiseEmail)
-          : null;
+    if (!affiliate) {
       try {
         affiliate = await db.affiliate.create({
-          data: { merchantId: merchant.id, programId: programFor(source.campaignId).id, email, name: source.name, payoutDetails },
+          data: { merchantId: merchant.id, programId: programFor(source.campaignId).id, email, name, payoutDetails },
           select: { id: true, programId: true },
         });
         summary.affiliatesCreated += 1;
         summary.createdAffiliateIds.push(affiliate.id);
       } catch (err) {
-        // Signed up in between: the same person, so theirs is matched.
+        // Signed up in between: matched below like any other.
         if (!isUniqueConstraintError(err)) throw err;
         affiliate = await db.affiliate.findUniqueOrThrow({
           where: { merchantId_email: { merchantId: merchant.id, email } },
           select: { id: true, programId: true },
         });
-        summary.affiliatesMatched += 1;
       }
     }
-    await writeLinks(affiliate.id, source.name, source.codes, summary);
+    if (!summary.createdAffiliateIds.includes(affiliate.id)) {
+      summary.affiliatesMatched += 1;
+      // Signup does not check the email, so an account here under this email
+      // may not be the imported affiliate's. Their history is about to land on
+      // it, so its password and payout details go, every session it has ends,
+      // and the invite to set a new password goes to the email itself.
+      const reset = await db.affiliate.updateMany({
+        where: { id: affiliate.id, passwordHash: { not: null } },
+        data: { passwordHash: null, passwordChangedAt: now, payoutDetails },
+      });
+      if (reset.count > 0) {
+        summary.affiliatesReset += 1;
+        summary.createdAffiliateIds.push(affiliate.id);
+      }
+    }
+    await writeLinks(merchant.id, affiliate.id, name, source.codes, summary);
     affiliates.set(source.id, affiliate);
   }
 

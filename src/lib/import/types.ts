@@ -91,12 +91,16 @@ export type FetchedProgram = {
 export type CampaignMapping = Record<string, string>;
 
 export type ImportSummary = {
-  /** Who the import wrote, so only they are invited. */
+  /** Who the import wrote or reset, so only they are invited. */
   createdAffiliateIds: string[];
   affiliatesCreated: number;
   affiliatesMatched: number;
+  /** Matched accounts that had a password: it was cleared, so they set a new one from the invite. */
+  affiliatesReset: number;
   /** Codes another product already uses: those affiliates got a new code. */
   codesTaken: string[];
+  /** Codes another affiliate of this product held: moved to the imported affiliate, the holder got a new code. */
+  codesMoved: string[];
   /** Codes that are not a valid code here even lowercased: those links stop working. */
   codesInvalid: string[];
   referrals: number;

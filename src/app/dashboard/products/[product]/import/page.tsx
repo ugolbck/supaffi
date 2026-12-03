@@ -88,12 +88,14 @@ export default async function ImportPage({
         <PageTitle title="Import" subtitle={`Imported from ${label}`} />
         <Section title="Done" className="max-w-lg">
           <Row label="Affiliates added" value={formatCount(s.affiliatesCreated)} />
-          <Row label="Already here, kept" value={formatCount(s.affiliatesMatched)} />
+          <Row label="Already here" value={formatCount(s.affiliatesMatched)} />
+          {s.affiliatesReset > 0 && <Row label="Must set a new password" value={formatCount(s.affiliatesReset)} />}
           <Row label="Referred customers" value={formatCount(s.referrals)} />
           <Row label="Subscriptions still earning" value={formatCount(s.subscriptionsLinked)} />
           <Row label="Commissions owed" value={formatCount(s.commissionsOwed)} />
           <Row label="Commissions paid" value={formatCount(s.commissionsPaid)} />
           {s.codesTaken.length > 0 && <Row label="Codes another product uses" value={s.codesTaken.join(", ")} />}
+          {s.codesMoved?.length > 0 && <Row label="Codes taken back from affiliates here" value={s.codesMoved.join(", ")} />}
           {s.codesInvalid?.length > 0 && <Row label="Codes not valid here" value={s.codesInvalid.join(", ")} />}
         </Section>
         <div className="flex max-w-lg flex-col gap-2">
@@ -132,7 +134,8 @@ export default async function ImportPage({
       <form action={confirmImportAction.bind(null, productRef, job.id)} className="flex max-w-lg flex-col gap-5">
         <Section title="What comes over">
           <Row label="Affiliates" value={formatCount(preview.affiliates)} />
-          {preview.existingEmails > 0 && <Row label="Already here, kept" value={formatCount(preview.existingEmails)} />}
+          {preview.existingEmails > 0 && <Row label="Already here" value={formatCount(preview.existingEmails)} />}
+          {preview.existingReset > 0 && <Row label="Must set a new password" value={formatCount(preview.existingReset)} />}
           <Row label="Referred customers" value={formatCount(preview.referrals)} />
           <Row label="Subscriptions that keep earning" value={formatCount(preview.renewalsLinkable)} />
           <Row label="Owed" value={money(preview.owed)} />
@@ -140,6 +143,9 @@ export default async function ImportPage({
           {preview.alreadyImported > 0 && <Row label="Imported before, skipped" value={formatCount(preview.alreadyImported)} />}
           {preview.codesTaken.length > 0 && (
             <Row label="Codes another product uses, replaced" value={preview.codesTaken.join(", ")} />
+          )}
+          {preview.codesMoved.length > 0 && (
+            <Row label="Codes taken back from affiliates here" value={preview.codesMoved.join(", ")} />
           )}
           {preview.codesInvalid.length > 0 && (
             <Row label="Codes not valid here, replaced" value={preview.codesInvalid.join(", ")} />

@@ -101,6 +101,53 @@ describe("applyImport", () => {
     expect(await db.affiliate.count({ where: { merchantId: merchant.id } })).toBe(1);
   });
 
+  it("resets an account that signed up here under an imported email, and takes back a code claimed here", async () => {
+    // Someone signs up before the import with Sarah's email and payout
+    // details of their own, and someone else claims her old code.
+    const squatter = await db.affiliate.create({
+      data: { merchantId: merchant.id, programId: standard, email: "sarah@example.com", passwordHash: "x", payoutDetails: "PayPal: thief@example.com" },
+    });
+    const claimer = await db.affiliate.create({
+      data: { merchantId: merchant.id, programId: standard, email: "claimer@example.com", passwordHash: "x", links: { create: { code: "sarah", isPrimary: true } } },
+    });
+
+    expect(await previewImport(merchant, "TOLT", FETCHED)).toMatchObject({ existingEmails: 2, existingReset: 1, codesMoved: ["sarah"], codesTaken: ["taken"] });
+
+    const summary = await applyImport(merchant, "TOLT", FETCHED, { c1: vip, c2: standard });
+    expect(summary).toMatchObject({ affiliatesMatched: 2, affiliatesReset: 1, codesMoved: ["sarah"] });
+    expect(summary.createdAffiliateIds).toContain(squatter.id);
+
+    const sarah = await db.affiliate.findUniqueOrThrow({ where: { id: squatter.id }, include: { links: true } });
+    expect(sarah.passwordHash).toBeNull();
+    expect(sarah.passwordChangedAt).toBeInstanceOf(Date);
+    expect(sarah.payoutDetails).toBe("PayPal: s@paypal.test");
+    expect(sarah.links.map((l) => l.code)).toContain("sarah");
+
+    const links = await db.affiliateLink.findMany({ where: { affiliateId: claimer.id } });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({ isPrimary: true });
+    expect(links[0].code).not.toBe("sarah");
+
+    // An account without a password, like one an earlier import wrote, is left alone.
+    expect((await db.affiliate.findUniqueOrThrow({ where: { id: existingId } })).passwordChangedAt).toBeNull();
+  });
+
+  it("skips an affiliate whose email is not one address, and caps a long name", async () => {
+    const fetched: FetchedProgram = {
+      ...FETCHED,
+      affiliates: [
+        { id: "b1", email: "two@example.com, three@example.com", name: "Two", campaignId: null, codes: [], paypalEmail: null, wiseEmail: null },
+        { id: "b2", email: "long@example.com", name: "N".repeat(500), campaignId: null, codes: [], paypalEmail: null, wiseEmail: null },
+      ],
+      referrals: [],
+      commissions: [],
+    };
+    const summary = await applyImport(merchant, "TOLT", fetched, {});
+    expect(summary.affiliatesCreated).toBe(1);
+    const long = await db.affiliate.findUniqueOrThrow({ where: { merchantId_email: { merchantId: merchant.id, email: "long@example.com" } } });
+    expect(long.name).toHaveLength(100);
+  });
+
   it("writes affiliates, links, referrals and commissions as history, and tells nobody", async () => {
     const summary = await applyImport(merchant, "TOLT", FETCHED, { c1: vip, c2: standard });
 
@@ -108,7 +155,9 @@ describe("applyImport", () => {
       createdAffiliateIds: expect.any(Array),
       affiliatesCreated: 2,
       affiliatesMatched: 1,
+      affiliatesReset: 0,
       codesTaken: ["taken"],
+      codesMoved: [],
       codesInvalid: ["sarah_old"],
       referrals: 1,
       subscriptionsLinked: 1,
