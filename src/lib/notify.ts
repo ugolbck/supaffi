@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { isSingleAddress, productMail, type OutgoingEmail } from "@/lib/mail";
@@ -9,6 +10,7 @@ import {
   paidEmail,
   inviteEmail,
   passwordLinkEmail,
+  programInviteEmail,
   welcomeEmail,
 } from "@/lib/emails";
 import { formatDate, formatMoney, termsLine } from "@/lib/format";
@@ -42,6 +44,50 @@ async function queue(tx: Tx, merchantId: string, emails: { key: string; email: O
 function ownerLink(path: string): string | null {
   const origin = dashboardOrigin();
   return origin ? `${origin}${path}` : null;
+}
+
+/**
+ * An invitation the Owner sends to join a program (src/lib/programInvite.ts).
+ * Sent whatever the affiliate email switch says: the Owner asked for this one
+ * email. Answers false while the product has email off, and nothing is sent.
+ */
+export async function emailProgramInvite(merchantId: string, programId: string, to: string, href: string): Promise<boolean> {
+  const mail = await productMail(merchantId);
+  const program = await db.program.findFirst({
+    where: { id: programId, merchantId },
+    select: {
+      defaultCommissionRate: true,
+      commissionDurationType: true,
+      commissionDurationMonths: true,
+      attributionWindowDays: true,
+      holdingPeriodDays: true,
+      discountRef: true,
+      discountLabel: true,
+      merchant: { select: { name: true } },
+    },
+  });
+  if (!mail || !program || !isSingleAddress(to)) return false;
+  const terms = termsLine({
+    rate: Number(program.defaultCommissionRate),
+    durationType: program.commissionDurationType,
+    durationMonths: program.commissionDurationMonths,
+    attributionWindowDays: program.attributionWindowDays,
+    holdingPeriodDays: program.holdingPeriodDays,
+  }).split(" · ")[0];
+  await queue(db, merchantId, [
+    {
+      // Each invite is its own email: inviting someone again sends again.
+      key: `program-invite:${randomUUID()}`,
+      email: programInviteEmail({
+        to,
+        product: program.merchant.name,
+        terms,
+        discount: program.discountRef ? program.discountLabel : null,
+        href,
+      }),
+    },
+  ]);
+  return true;
 }
 
 /** A new Affiliate: the Owner hears who, and the Affiliate gets their link. */

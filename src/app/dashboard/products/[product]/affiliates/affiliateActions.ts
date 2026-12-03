@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/app/requireOwner";
 import { updateAffiliate } from "@/lib/affiliate";
+import { validCustomRate } from "@/lib/affiliateInput";
+import { inviteToProgram } from "@/lib/programInvite";
 import { createAffiliateResetLink } from "@/lib/affiliatePassword";
 import { addPromoCode, issuePromoCode, turnOffPromoCode, type PromoCodeResult } from "@/lib/promoCode";
 
@@ -44,7 +46,7 @@ export async function setCustomRateAction(
   const raw = String(formData.get("rate") ?? "").trim();
   if (raw === "") return;
   const rate = Number(raw);
-  if (!Number.isFinite(rate) || rate <= 0 || rate > 100) return;
+  if (!validCustomRate(rate)) return;
   await updateAffiliate(ownerId, product.id, affiliateId, { customCommissionRate: rate });
   revalidatePath(`/dashboard/products/${product.slug}/affiliates`);
 }
@@ -100,4 +102,16 @@ export async function turnOffPromoCodeAction(
   promoCodeId: string
 ): Promise<PromoCodeActionError> {
   return promoCodeWrite(product, (ownerId) => turnOffPromoCode(ownerId, product.id, affiliateId, promoCodeId));
+}
+
+/**
+ * Invites someone to a program by email. Answers whether it was emailed, and
+ * the link, which is all there is to share while the product has email off.
+ */
+export async function inviteAction(
+  product: { id: string; slug: string },
+  input: { email: string; programId: string }
+): Promise<{ error: string } | { email: string; url: string; emailed: boolean }> {
+  const ownerId = await requireOwner();
+  return inviteToProgram(ownerId, product.id, String(input.programId ?? ""), String(input.email ?? ""));
 }

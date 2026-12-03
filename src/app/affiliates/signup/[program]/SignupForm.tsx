@@ -13,18 +13,21 @@ type FormState = { error: string };
 
 export type SignupFormAction = (prevState: FormState, formData: FormData) => Promise<FormState>;
 
+export type SignupInvite = { token: string; email: string };
+
 type Props = {
   action: SignupFormAction;
   /** Host the affiliate's link points at, e.g. "mokkit.co". No scheme, no trailing slash. */
   linkHost: string;
+  invite?: SignupInvite | null;
 };
 
-export function SignupForm({ action, linkHost }: Props) {
+export function SignupForm({ action, linkHost, invite = null }: Props) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, { error: "" });
   const [name, setName] = useState("");
   // Controlled like the name, so a refused signup keeps it: React resets an
   // uncontrolled form after every action.
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(invite?.email ?? "");
   const [code, setCode] = useState("");
   const [codeTouched, setCodeTouched] = useState(false);
 
@@ -65,9 +68,12 @@ export function SignupForm({ action, linkHost }: Props) {
               name="email"
               autoComplete="email"
               required
+              readOnly={invite !== null}
+              className={invite ? "bg-muted text-muted-foreground" : undefined}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
+            {invite && <input type="hidden" name="invite" value={invite.token} />}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="password">Password</Label>

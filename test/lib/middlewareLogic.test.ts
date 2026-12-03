@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { proxyReadsSession, resolveLoginRedirect, resolveProductDomainRoute } from "@/lib/middlewareLogic";
+import { proxyReadsSession, resolveLoginRedirect, resolveProductDomainRoute, safeReturnTo, withReturnTo } from "@/lib/middlewareLogic";
 
 describe("resolveLoginRedirect", () => {
   it("redirects an unauthenticated request to the Owner dashboard", () => {
@@ -127,6 +127,23 @@ describe("proxyReadsSession", () => {
     }
     for (const path of ["/affiliates", "/affiliates/login", "/signup", "/dashboards", "/r/abc"]) {
       expect(proxyReadsSession(path), path).toBe(false);
+    }
+  });
+});
+
+describe("coming back to an AI assistant's approval page after logging in", () => {
+  const page = "/dashboard/ai/authorize?client_id=c1.x&state=s";
+
+  it("carries the approval page through the login redirect, and nothing else", () => {
+    expect(withReturnTo("/login", "/dashboard/ai/authorize", "?client_id=c1.x&state=s")).toBe(`/login?next=${encodeURIComponent(page)}`);
+    expect(withReturnTo("/login", "/dashboard/products/x", "?a=1")).toBe("/login");
+    expect(withReturnTo("/affiliates/login", "/dashboard/ai/authorize", "?a=1")).toBe("/affiliates/login");
+  });
+
+  it("sends a login only back to the approval page", () => {
+    expect(safeReturnTo(page)).toBe(page);
+    for (const next of ["/dashboard", "https://evil.example.com/dashboard/ai/authorize?", "//evil.example.com", "/dashboard/ai/authorize", "/dashboard/ai/authorize?\\evil", null, 5]) {
+      expect(safeReturnTo(next), String(next)).toBeNull();
     }
   });
 });

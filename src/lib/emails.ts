@@ -171,6 +171,28 @@ export function welcomeEmail(args: {
   });
 }
 
+/** The Owner inviting someone to join a program. They sign up from the button. */
+export function programInviteEmail(args: {
+  to: string;
+  product: string;
+  terms: string;
+  discount?: string | null;
+  href: string;
+}): OutgoingEmail {
+  return render({
+    to: args.to,
+    product: args.product,
+    subject: `${args.product} invites you to its affiliate program`,
+    heading: "You're invited",
+    lines: [
+      { text: `${args.product} would like you to promote it. You earn ${args.terms}.` },
+      ...(args.discount ? [{ text: `Your audience can also get ${args.discount} with a promo code of your own.` }] : []),
+    ],
+    button: { label: "Join the program", href: args.href },
+    footnote: "The invite works for 14 days.",
+  });
+}
+
 export function earnedEmail(args: {
   to: string;
   product: string;

@@ -1,4 +1,4 @@
-import { SignupForm, type SignupFormAction } from "./SignupForm";
+import { SignupForm, type SignupFormAction, type SignupInvite } from "./SignupForm";
 
 /**
  * The whole public signup screen, minus the data.
@@ -67,12 +67,15 @@ export function SignupScreen({
   terms,
   linkHost,
   action,
+  invite = null,
 }: {
   merchantName: string;
   terms: SignupTerms;
   /** Host the affiliate's link points at, e.g. "mokkit.co". No scheme, no trailing slash. */
   linkHost: string;
   action: SignupFormAction;
+  /** The Owner's invite this signup came from: the email is theirs and fixed. */
+  invite?: SignupInvite | null;
 }) {
   const duration = durationTerm(terms);
 
@@ -98,7 +101,7 @@ export function SignupScreen({
         </div>
       </div>
 
-      <SignupForm action={action} linkHost={linkHost} />
+      <SignupForm action={action} linkHost={linkHost} invite={invite} />
     </div>
   );
 }
