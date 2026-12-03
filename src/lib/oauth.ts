@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
-import { encrypt, decrypt } from "@/lib/crypto";
+import { seal, unseal as open } from "@/lib/sealed";
 import { createApiKey } from "@/lib/apiKey";
 import { isUniqueConstraintErrorOn } from "@/lib/prismaErrors";
 import { isLocalDomain } from "@/lib/url";
@@ -24,21 +24,6 @@ const MAX_URI = 500;
 const MAX_CLIENT_NAME = 60;
 
 export type OAuthClient = { redirectUris: string[]; name: string };
-
-function seal(kind: string, data: unknown): string {
-  return `${kind}.${encrypt(JSON.stringify(data)).replaceAll(":", ".")}`;
-}
-
-function open<T>(kind: string, value: string): T | null {
-  if (typeof value !== "string" || !value.startsWith(`${kind}.`) || value.length > 4000) return null;
-  const parts = value.slice(kind.length + 1).split(".");
-  if (parts.length !== 3) return null;
-  try {
-    return JSON.parse(decrypt(parts.join(":"))) as T;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Where an assistant may be sent back to: HTTPS anywhere, or plain HTTP on

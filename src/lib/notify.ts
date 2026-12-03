@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { isSingleAddress, productMail, type OutgoingEmail } from "@/lib/mail";
@@ -9,6 +10,7 @@ import {
   paidEmail,
   inviteEmail,
   passwordLinkEmail,
+  programInviteEmail,
   welcomeEmail,
 } from "@/lib/emails";
 import { formatDate, formatMoney, termsLine } from "@/lib/format";
@@ -45,12 +47,51 @@ function ownerLink(path: string): string | null {
 }
 
 /**
- * A new Affiliate: the Owner hears who, and the Affiliate gets their link.
- * One the Owner `invited` has no password yet, so their email carries a link
- * to set one, and goes out whatever the affiliate email switch says, like
- * every password link. The Owner is not told about someone they added.
+ * An invitation the Owner sends to join a program (src/lib/programInvite.ts).
+ * Sent whatever the affiliate email switch says: the Owner asked for this one
+ * email. Answers false while the product has email off, and nothing is sent.
  */
-export async function notifyAffiliateJoined(tx: Tx, affiliateId: string, options: { invited?: boolean } = {}): Promise<void> {
+export async function emailProgramInvite(merchantId: string, programId: string, to: string, href: string): Promise<boolean> {
+  const mail = await productMail(merchantId);
+  const program = await db.program.findFirst({
+    where: { id: programId, merchantId },
+    select: {
+      defaultCommissionRate: true,
+      commissionDurationType: true,
+      commissionDurationMonths: true,
+      attributionWindowDays: true,
+      holdingPeriodDays: true,
+      discountRef: true,
+      discountLabel: true,
+      merchant: { select: { name: true } },
+    },
+  });
+  if (!mail || !program || !isSingleAddress(to)) return false;
+  const terms = termsLine({
+    rate: Number(program.defaultCommissionRate),
+    durationType: program.commissionDurationType,
+    durationMonths: program.commissionDurationMonths,
+    attributionWindowDays: program.attributionWindowDays,
+    holdingPeriodDays: program.holdingPeriodDays,
+  }).split(" · ")[0];
+  await queue(db, merchantId, [
+    {
+      // Each invite is its own email: inviting someone again sends again.
+      key: `program-invite:${randomUUID()}`,
+      email: programInviteEmail({
+        to,
+        product: program.merchant.name,
+        terms,
+        discount: program.discountRef ? program.discountLabel : null,
+        href,
+      }),
+    },
+  ]);
+  return true;
+}
+
+/** A new Affiliate: the Owner hears who, and the Affiliate gets their link. */
+export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promise<void> {
   const affiliate = await tx.affiliate.findUnique({
     where: { id: affiliateId },
     select: {
@@ -80,7 +121,7 @@ export async function notifyAffiliateJoined(tx: Tx, affiliateId: string, options
   if (!mail) return;
 
   const emails: { key: string; email: OutgoingEmail }[] = [];
-  if (mail.notifyNewAffiliates && !options.invited) {
+  if (mail.notifyNewAffiliates) {
     emails.push({
       key: `joined:${affiliate.id}`,
       email: newAffiliateEmail({
@@ -94,7 +135,7 @@ export async function notifyAffiliateJoined(tx: Tx, affiliateId: string, options
   }
   const link = affiliate.links[0];
   // A product whose domain was taken over has no affiliate pages to link to.
-  if ((mail.emailAffiliates || options.invited) && link && merchant.domain) {
+  if (mail.emailAffiliates && link && merchant.domain) {
     const terms = termsLine({
       rate: Number(affiliate.customCommissionRate ?? program.defaultCommissionRate),
       durationType: program.commissionDurationType,
@@ -110,10 +151,7 @@ export async function notifyAffiliateJoined(tx: Tx, affiliateId: string, options
         link: linkUrl(merchant.websiteUrl, link),
         terms,
         discount: program.discountRef ? program.discountLabel : null,
-        href: options.invited
-          ? `${originFor(merchant.domain)}/affiliates/password?token=${(await issueResetToken(tx, affiliate.id, LINK_TTL_MS, { replace: true })).rawToken}`
-          : `${originFor(merchant.domain)}/affiliates/dashboard`,
-        invited: options.invited,
+        href: `${originFor(merchant.domain)}/affiliates/dashboard`,
       }),
     });
   }

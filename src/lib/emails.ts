@@ -156,24 +156,40 @@ export function welcomeEmail(args: {
   /** The program's discount, when it has one to claim a promo code for. */
   discount?: string | null;
   href: string;
-  /**
-   * Set when the Owner added them rather than them signing up: `href` is then
-   * a link to set their password, and the email says they were invited.
-   */
-  invited?: boolean;
 }): OutgoingEmail {
   return render({
     to: args.to,
     product: args.product,
-    subject: args.invited ? `You're invited to the ${args.product} affiliate program` : `Welcome to the ${args.product} affiliate program`,
-    heading: args.invited ? "You're invited" : "You're in",
+    subject: `Welcome to the ${args.product} affiliate program`,
+    heading: "You're in",
     lines: [
       { text: `You earn ${args.terms}. Share your link:` },
       { text: args.link, value: true },
       ...(args.discount ? [{ text: `Your audience can also get ${args.discount} with a promo code of your own. Claim it from your dashboard.` }] : []),
     ],
-    button: args.invited ? { label: "Set your password", href: args.href } : { label: "Open your dashboard", href: args.href },
-    ...(args.invited ? { footnote: "The link works once, within 3 days." } : {}),
+    button: { label: "Open your dashboard", href: args.href },
+  });
+}
+
+/** The Owner inviting someone to join a program. They sign up from the button. */
+export function programInviteEmail(args: {
+  to: string;
+  product: string;
+  terms: string;
+  discount?: string | null;
+  href: string;
+}): OutgoingEmail {
+  return render({
+    to: args.to,
+    product: args.product,
+    subject: `${args.product} invites you to its affiliate program`,
+    heading: "You're invited",
+    lines: [
+      { text: `${args.product} would like you to promote it. You earn ${args.terms}.` },
+      ...(args.discount ? [{ text: `Your audience can also get ${args.discount} with a promo code of your own.` }] : []),
+    ],
+    button: { label: "Join the program", href: args.href },
+    footnote: "The invite works for 14 days.",
   });
 }
 

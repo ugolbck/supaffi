@@ -8,7 +8,6 @@ import { validateProgramInput, type ProgramFormValues } from "@/lib/programValid
 import {
   findOwnedAffiliate,
   getAffiliateDetails,
-  inviteAffiliate,
   listAffiliatePayments,
   listAffiliatesForMerchant,
   listQuietAffiliates,
@@ -43,7 +42,7 @@ import {
 } from "@/lib/analytics";
 import { getTrackingStatus } from "@/lib/tracking";
 import { originFor } from "@/lib/url";
-import { dashboardOrigin } from "@/lib/instance";
+import { inviteToProgram } from "@/lib/programInvite";
 import { methodLabel, parsePayoutDetails } from "@/lib/payoutMethod";
 import { ToolError, ownedProduct, run, takeWrite } from "@/lib/mcp/context";
 
@@ -563,31 +562,24 @@ function registerWriteTools(server: McpServer, principal: ApiKeyPrincipal) {
   server.registerTool(
     "invite_affiliate",
     {
-      title: "Invite affiliate",
+      title: "Invite to a program",
       description:
-        "Adds someone to a program, open or closed. When the product has email on, they are emailed their referral link and a link to set their password. With email off nothing is sent: the Owner sends them a password link from their page in the dashboard.",
-      inputSchema: z.object({
-        product,
-        program: id("The program's id or slug"),
-        name: z.string().max(200),
-        email: z.string().max(320),
-        code: z.string().max(100).optional().describe("Their referral code, lowercase letters, digits and dashes. Made from the name when left out."),
-      }),
-      annotations: WRITE,
+        "Invites someone to join a program, open or closed, by email. They get a link to the program's signup page, where they choose their own password and referral link; nothing is created until they sign up. With the product's email off nothing is sent, so share the returned link with them. The link works for 14 days.",
+      inputSchema: z.object({ product, program: id("The program's id or slug"), email: z.string().max(320) }),
+      annotations: { ...WRITE, openWorldHint: true },
     },
-    ({ product: ref, program: programRef, name, email, code }) =>
+    ({ product: ref, program: programRef, email }) =>
       write(async () => {
         const p = await ownedProduct(ownerId, ref);
         const program = await ownedProgram(p.id, programRef);
-        const created = await inviteAffiliate(ownerId, p.id, { programId: program.id, name, email, ...(code !== undefined ? { code } : {}) });
-        if ("error" in created) throw new ToolError(created.error);
-        const page = `/dashboard/products/${p.slug}/affiliates?affiliate=${created.id}`;
+        const invite = await inviteToProgram(ownerId, p.id, program.id, email);
+        if ("error" in invite) throw new ToolError(invite.error);
         return {
-          affiliate: { id: created.id, email: created.email, referralCode: created.referralCode },
-          referralLink: linkUrl(p.websiteUrl, { code: created.referralCode, destinationPath: null }),
-          invite: created.emailed
-            ? `Emailed ${created.email} their link and a link to set their password.`
-            : `Email is off for this product, so nothing was sent. Send them a password link from their page in the dashboard: ${dashboardOrigin() ?? ""}${page}`,
+          invited: invite.email,
+          program: program.name,
+          inviteLink: invite.url,
+          emailed: invite.emailed,
+          ...(invite.emailed ? {} : { note: "Email is off for this product, so nothing was sent. Share the invite link with them." }),
         };
       })
   );

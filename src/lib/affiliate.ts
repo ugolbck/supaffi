@@ -4,9 +4,6 @@ import { VISITOR_CLICK } from "@/lib/referral";
 import { generateLinkCode } from "@/lib/referralCode";
 import { isCodeRetiredByAnother, lockLinkCodes } from "@/lib/affiliateLink";
 import { notifyAffiliateJoined } from "@/lib/notify";
-import { validateSignupInput } from "@/lib/affiliateInput";
-import { validateCode } from "@/lib/linkCode";
-import { isUniqueConstraintErrorOn } from "@/lib/prismaErrors";
 import { Prisma } from "@prisma/client";
 import type { CurrencyTotal } from "@/lib/analytics";
 import type { CommissionStatus } from "@/lib/commission";
@@ -28,8 +25,6 @@ export type CreateAffiliateInput = {
   code?: string;
   /** Argon2id hash of the password chosen at signup. */
   passwordHash?: string;
-  /** Added by the Owner, not signed up: emailed a link to set a password. */
-  invited?: boolean;
 };
 
 function normalizeEmail(email: string): string {
@@ -77,7 +72,7 @@ export async function createAffiliate(
       },
       select: { id: true, email: true },
     });
-    await notifyAffiliateJoined(tx, created.id, { invited: input.invited });
+    await notifyAffiliateJoined(tx, created.id);
     return created;
   });
 
@@ -690,52 +685,6 @@ export async function findOwnedAffiliate(
     customCommissionRate: customCommissionRate?.toString() ?? null,
     hasPassword: passwordHash !== null,
   };
-}
-
-/**
- * The Owner adds someone to a program themselves, as signing up would, but
- * with no password. When the product has email on, they are emailed their
- * link and a link to set a password (`emailed`). With email off nothing is
- * sent, and the Owner hands them a password link from the affiliate's page.
- * Works on a program whose signup is closed, which is how the Owner brings
- * someone into one.
- */
-export async function inviteAffiliate(
-  ownerId: string,
-  merchantId: string,
-  input: { programId: string; name: string; email: string; code?: string }
-): Promise<{ error: string } | { id: string; email: string; referralCode: string; emailed: boolean }> {
-  await assertOwnsMerchant(ownerId, merchantId);
-  const checked = validateSignupInput(input);
-  if (checked.error !== null) return { error: checked.error };
-  let code: string | undefined;
-  if (input.code !== undefined) {
-    const validated = validateCode(input.code);
-    if (validated.error !== null) return { error: validated.error };
-    code = validated.code;
-  }
-  const program = await db.program.findFirst({ where: { id: input.programId, merchantId }, select: { id: true } });
-  if (!program) return { error: "Program not found on this product" };
-
-  const create = async (withCode: string | undefined) => {
-    const created = await createAffiliate(merchantId, program.id, {
-      name: checked.name,
-      email: checked.email,
-      invited: true,
-      ...(withCode ? { code: withCode } : {}),
-    });
-    const sent = await db.email.count({ where: { merchantId, dedupeKey: `welcome:${created.id}` } });
-    return { ...created, emailed: sent > 0 };
-  };
-  try {
-    return await create(code);
-  } catch (err) {
-    if (isUniqueConstraintErrorOn(err, "email")) return { error: "An affiliate with this email already exists on this product" };
-    if (!isUniqueConstraintErrorOn(err, "code")) throw err;
-    if (code) return { error: "That code is already taken. Try another." };
-    // A code made from the name raced another one; a fresh one is picked.
-    return create(undefined);
-  }
 }
 
 export type QuietAffiliateRow = {

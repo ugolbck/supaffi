@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/app/requireOwner";
 import { updateAffiliate } from "@/lib/affiliate";
 import { validCustomRate } from "@/lib/affiliateInput";
+import { inviteToProgram } from "@/lib/programInvite";
 import { createAffiliateResetLink } from "@/lib/affiliatePassword";
 import { addPromoCode, issuePromoCode, turnOffPromoCode, type PromoCodeResult } from "@/lib/promoCode";
 
@@ -101,4 +102,16 @@ export async function turnOffPromoCodeAction(
   promoCodeId: string
 ): Promise<PromoCodeActionError> {
   return promoCodeWrite(product, (ownerId) => turnOffPromoCode(ownerId, product.id, affiliateId, promoCodeId));
+}
+
+/**
+ * Invites someone to a program by email. Answers whether it was emailed, and
+ * the link, which is all there is to share while the product has email off.
+ */
+export async function inviteAction(
+  product: { id: string; slug: string },
+  input: { email: string; programId: string }
+): Promise<{ error: string } | { email: string; url: string; emailed: boolean }> {
+  const ownerId = await requireOwner();
+  return inviteToProgram(ownerId, product.id, String(input.programId ?? ""), String(input.email ?? ""));
 }

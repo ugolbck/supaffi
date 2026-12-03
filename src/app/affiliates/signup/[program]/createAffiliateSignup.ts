@@ -5,6 +5,7 @@ import { AuthError } from "next-auth";
 import { signIn } from "@/lib/auth";
 import { merchantOnHost } from "@/app/affiliates/merchantOnHost";
 import { getProgramForSignup } from "@/lib/program";
+import { readProgramInvite } from "@/lib/programInvite";
 import { createAffiliate } from "@/lib/affiliate";
 import { affiliatePasswordError } from "@/lib/affiliatePassword";
 import { hashPassword, ConcurrencyLimitError } from "@/lib/password";
@@ -54,7 +55,12 @@ export async function createAffiliateSignup(
     return { error: "Could not determine which program this is for." };
   }
 
-  const program = await getProgramForSignup(merchant.id, programSlug);
+  // An invite opens a closed program, for the address it was sent to only.
+  const invite = await readProgramInvite(formData.get("invite"), merchant.id, programSlug);
+  if (invite && invite.email !== result.email) {
+    return { error: `This invite is for ${invite.email}.` };
+  }
+  const program = await getProgramForSignup(merchant.id, programSlug, { invited: invite !== null });
   if (!program) {
     return { error: "This signup link is no longer valid." };
   }

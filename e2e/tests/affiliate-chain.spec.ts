@@ -617,6 +617,30 @@ test("an AI assistant with a read and change key creates a program the owner the
   await expect(owner.getByText("Creators")).toBeVisible();
 });
 
+test("an AI assistant invites someone to a closed program, and they join from the email", async ({ browser }) => {
+  const key = await newKey("Inviter", "Read and change");
+  const invited = await tool(key, "invite_affiliate", { product: "shop", program: "creators", email: "carol@example.com" });
+  expect(invited.data).toMatchObject({ invited: "carol@example.com", program: "Creators", emailed: true });
+
+  const invite = await email("carol@example.com", "Shop invites you to its affiliate program");
+  expect(invite.text).toContain("40% of the first payment");
+  const carol = await newPage(browser);
+  // On the product's current affiliate domain, which an earlier step moved.
+  const link = invite.text.match(/https:\/\/\S+\/affiliates\/signup\/creators\?invite=\S+/)?.[0];
+  expect(link).toBeTruthy();
+  await carol.goto(link!);
+  await expect(carol.getByLabel("Email")).toHaveValue("carol@example.com");
+  await carol.getByLabel("Name").fill("Carol");
+  await carol.getByLabel("Password").fill("carol-password-123");
+  await carol.getByRole("button", { name: "Get my link" }).click();
+  await carol.waitForURL(/\/affiliates\/dashboard/);
+
+  // Without the invite the program stays closed.
+  const stranger = await newPage(browser);
+  await stranger.goto(new URL("/affiliates/signup/creators", link).toString());
+  await expect(stranger.getByText("Invite only")).toBeVisible();
+});
+
 test("an AI assistant signs in and the owner approves it", async ({ browser }) => {
   const discovered = await owner.evaluate(async () => (await fetch("/.well-known/oauth-protected-resource")).json());
   expect(discovered).toMatchObject({ resource: `${ADMIN}/api/mcp`, authorization_servers: [ADMIN] });

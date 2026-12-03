@@ -25,6 +25,7 @@ import { Page, PageTitle, Section } from "@/components/dashboard/Page";
 import { AffiliateFilters } from "./AffiliateFilters";
 import { AffiliateTable, type AffiliateRowView } from "./AffiliateTable";
 import { AffiliateSheet, type SheetAffiliate } from "./AffiliateSheet";
+import { InviteButton } from "./InviteButton";
 
 /**
  * Everyone promoting this product, and what they have brought in.
@@ -227,6 +228,9 @@ export default async function AffiliatesPage({
               query={filters.query ?? ""}
               anyFilterActive={anyFilterActive}
             />
+            {merchant.domain && programs.length > 0 && (
+              <InviteButton product={{ id: merchant.id, slug: merchant.slug }} programs={programs.map((p) => ({ id: p.id, name: p.name }))} />
+            )}
             {signupLink ? (
               <CopyLinkButton link={signupLink} label="Copy link" />
             ) : firstProgram ? (
