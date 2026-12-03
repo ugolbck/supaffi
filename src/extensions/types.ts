@@ -137,18 +137,44 @@ export type SupaffiExtensions = {
 /**
  * Server startup and error hooks, read by src/instrumentation.ts. Next bundles
  * that file for every runtime, Edge included, so anything installed here must
- * build there too.
+ * build there too. Each call gets 2 seconds; after that the server carries on
+ * without waiting for it.
  */
 export type ErrorExtensions = {
   /** Called first when a server instance starts, in every runtime (NEXT_RUNTIME says which). */
   register(): void | Promise<void>;
-  /** Called with every error the server catches while handling a request (Next's onRequestError). */
-  onRequestError: Instrumentation.onRequestError;
+  /**
+   * Called with every error the server catches while handling a request
+   * (Next's onRequestError), reduced first: the error's own fields only, the
+   * path without its query string, and only the headers in ReportedRequest.
+   * Sign-in cookies and the tokens some links carry in their query string
+   * never reach it.
+   */
+  onRequestError(error: ReportedError, request: ReportedRequest, context: ReportedRequestContext): void | Promise<void>;
 };
+
+export type ReportedError = { name: string; message: string; digest?: string; stack?: string };
+
+export type ReportedRequest = {
+  /** Without query string or fragment. */
+  path: string;
+  method: string;
+  /** Only user-agent, accept, accept-language and content-type, when sent. */
+  headers: Record<string, string | string[]>;
+};
+
+export type ReportedRequestContext = Pick<
+  Parameters<Instrumentation.onRequestError>[2],
+  "routerKind" | "routePath" | "routeType" | "renderSource" | "revalidateReason"
+>;
 
 /** Browser hooks, read by src/instrumentation-client.ts. */
 export type ClientExtensions = {
-  /** Called once in the browser before the app becomes interactive. */
+  /**
+   * Called once in the browser before the app becomes interactive. Nothing is
+   * reduced for it: anything it reports must drop query strings and fragments
+   * from URLs first, since the affiliate password page carries its token there.
+   */
   start(): void;
 };
 
