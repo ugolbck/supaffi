@@ -8,10 +8,28 @@ below is not decoration.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.11.0
 
 ### Added
 
+- Payouts: a minimum payout per program. Balances below it wait on their own
+  tab, and each held commission says why it is held. Every payout is now a
+  record with its method, a reference the affiliate sees and a note only the
+  Owner sees. Select several affiliates, download a PayPal or Wise bulk
+  payout file for them, and mark them all paid with one reference. Payouts
+  recorded before this version are grouped into records by affiliate,
+  currency and payment time.
+- Import from Rewardful, Tolt, FirstPromoter or Affonso with the old tool's
+  API key. The preview shows what comes over before anything is written.
+  Affiliates, their link codes, referred customers and paid and owed
+  commissions come over, old links keep working, and renewals of imported
+  subscriptions keep earning. Nobody is emailed until the Owner sends the
+  invite. An account that signed up here under an imported email has its
+  password cleared and is invited, so only the email's owner gets the
+  imported balance.
+- A feedback link in the sidebar, and issue and contribution templates.
+- Extensions: `instance.feedbackUrl`, a static hook for where the sidebar's
+  feedback link goes. Defaults to this repository's issues.
 - Extensions: `owners.serves`, a server hook that decides whether an Owner's
   products are served to the public. When it says no, the tracking script is
   empty, click tracking answers not found, and the affiliate pages show the
@@ -28,11 +46,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   address." in the test send, and a queued email records the same message.
   Not supported with an outbound proxy set through `NODE_USE_ENV_PROXY`. Off
   by default, so a local mail relay keeps working.
+- Core API: `attributedRevenue`, affiliate-attributed sales per currency
+  across an Owner's products, live mode only. Commissions now record whether
+  their sale was live. Older ones count as live, except a Polar sandbox
+  product's.
 
 ### Changed
 
 - Outgoing Stripe calls use API version 2026-11-18.endive (no breaking
   changes from 2026-09-30.endive). Next.js 16.5, TypeScript 6.
+- The upgrade adds payout records for every payment already marked paid, and
+  the import and live mode columns. Going back to an earlier version
+  afterwards is not supported.
 
 ### Security
 
