@@ -2,6 +2,8 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { db } from "@/lib/db";
 import { handleMcpRequest } from "@/lib/mcp/endpoint";
 
+process.env.MASTER_ENCRYPTION_KEY ??= "0".repeat(64);
+
 export const MCP_URL = "https://admin.example.com/api/mcp";
 
 export async function clearAll() {

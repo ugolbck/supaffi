@@ -58,7 +58,19 @@ export function takeWrite(principal: ApiKeyPrincipal, now = Date.now()): void {
   writes.hit(principal.keyId, now);
 }
 
+// Invites send email from the product's own mail server, so an assistant
+// gets a daily number per Owner on top of the write budget.
+const invites = windowLimit({ name: "mcp-invites", windowMs: 24 * 60 * 60_000, max: 50, maxTracked: 5_000 });
+
+export function takeInvite(ownerId: string, now = Date.now()): void {
+  if (!invites.allows(ownerId, now)) {
+    throw new ToolError("This account sent 50 invites through an assistant today. Send more from the Affiliates page.");
+  }
+  invites.hit(ownerId, now);
+}
+
 /** Test seam. */
 export function resetWriteLimit(): void {
   writes.reset();
+  invites.reset();
 }

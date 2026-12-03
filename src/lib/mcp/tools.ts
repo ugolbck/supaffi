@@ -44,7 +44,7 @@ import { getTrackingStatus } from "@/lib/tracking";
 import { originFor } from "@/lib/url";
 import { inviteToProgram } from "@/lib/programInvite";
 import { methodLabel, parsePayoutDetails } from "@/lib/payoutMethod";
-import { ToolError, ownedProduct, run, takeWrite } from "@/lib/mcp/context";
+import { ToolError, ownedProduct, run, takeInvite, takeWrite } from "@/lib/mcp/context";
 
 // Every tool acts as the key's Owner and goes through the same functions the
 // dashboard's pages and actions call, so it gets their ownership checks and
@@ -448,10 +448,13 @@ function registerReadTools(server: McpServer, ownerId: string) {
     ({ product: ref }) =>
       run(async () => {
         const p = await ownedProduct(ownerId, ref);
+        const merchant = await db.merchant.findFirst({ where: { id: p.id, ownerId }, select: { paymentKeyEnc: true, paymentProvider: true } });
+        const provider = merchant?.paymentProvider === "POLAR" ? "Polar" : "Stripe";
+        if (!merchant?.paymentKeyEnc) return { discounts: [], note: "No payment provider connected" };
         const list = await couponsForProgramForm(ownerId, p.id);
-        if (!list) return { discounts: [], note: "No payment provider connected, or it has no promo codes" };
+        if (!list) return { discounts: [], note: `${provider} has no discounts Supaffi can use` };
         if (!list.ok) throw new ToolError(list.error);
-        return { discounts: list.coupons };
+        return list.coupons.length > 0 ? { discounts: list.coupons } : { discounts: [], note: `No discounts in ${provider} yet` };
       })
   );
 }
@@ -572,6 +575,7 @@ function registerWriteTools(server: McpServer, principal: ApiKeyPrincipal) {
       write(async () => {
         const p = await ownedProduct(ownerId, ref);
         const program = await ownedProgram(p.id, programRef);
+        takeInvite(ownerId);
         const invite = await inviteToProgram(ownerId, p.id, program.id, email);
         if ("error" in invite) throw new ToolError(invite.error);
         return {

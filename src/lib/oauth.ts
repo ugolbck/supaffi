@@ -171,8 +171,12 @@ export async function exchangeCode(
   try {
     // The grant is the code's sealed nonce, not its text: the text has other
     // spellings (hex case, a stray digit) that open to the same code.
-    const made = await createApiKey(code.o, { name: `${code.n} (signed in)`, canWrite: code.w, grant: code.x });
-    if ("error" in made) return { error: "access_denied", description: made.error };
+    const made = await createApiKey(code.o, {
+      name: `${code.n} (signed in)`,
+      canWrite: code.w,
+      grant: { nonce: code.x, issuedAt: new Date(code.e - CODE_TTL_MS) },
+    });
+    if ("error" in made) return { error: made.superseded ? "invalid_grant" : "access_denied", description: made.error };
     return { accessToken: made.key, scope: code.w ? "read write" : "read" };
   } catch (err) {
     if (isUniqueConstraintErrorOn(err, "grantHash")) return { error: "invalid_grant", description: "The code was already used" };

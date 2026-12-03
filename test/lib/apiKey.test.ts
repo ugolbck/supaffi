@@ -1,6 +1,7 @@
 // Keys for AI assistants: made once, stored as a hash, scoped to their Owner.
 // Destructive on the scratch DATABASE_URL.
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
+import { createHash } from "crypto";
 import { db } from "@/lib/db";
 import {
   MAX_API_KEYS,
@@ -11,6 +12,8 @@ import {
   listApiKeys,
   revokeApiKey,
 } from "@/lib/apiKey";
+
+process.env.MASTER_ENCRYPTION_KEY ??= "0".repeat(64);
 
 async function owner() {
   return (await db.owner.create({ data: { email: `key-${crypto.randomUUID()}@example.com`, passwordHash: "x" } })).id;
@@ -34,6 +37,8 @@ describe("API keys", () => {
     expect(made.key).toMatch(/^spf_[A-Za-z0-9_-]{43}$/);
     const row = await db.apiKey.findUniqueOrThrow({ where: { id: made.row.id } });
     expect(row.keyHash).toBe(hashApiKey(made.key));
+    // Keyed by the master key, so the table alone cannot check a guess.
+    expect(row.keyHash).not.toBe(createHash("sha256").update(made.key).digest("hex"));
     expect(JSON.stringify(row)).not.toContain(made.key);
     expect(row).toMatchObject({ name: "Claude", prefix: made.key.slice(0, 10), canWrite: true });
   });

@@ -15,13 +15,16 @@ type Sent = { email: string; url: string; emailed: boolean };
 export function InviteButton({
   product,
   programs,
+  defaultProgramId = null,
 }: {
   product: { id: string; slug: string };
   programs: { id: string; name: string }[];
+  /** The program the list is filtered to, picked first. */
+  defaultProgramId?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
-  const [programId, setProgramId] = useState(programs[0]?.id ?? "");
+  const [programId, setProgramId] = useState(defaultProgramId ?? programs[0]?.id ?? "");
   const [error, setError] = useState("");
   const [sent, setSent] = useState<Sent | null>(null);
   const [pending, start] = useTransition();

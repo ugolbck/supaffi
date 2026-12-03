@@ -245,6 +245,14 @@ describe("MCP tools", () => {
       expect((await call(mcp, "void_commission", { product: "a-shop", commission: paid.id, reason: "x" })).error).toMatch(/already paid/);
     });
 
+    it("caps invites through assistants per Owner per day", async () => {
+      // Two keys, so the per-key write budget is not what stops it.
+      for (let i = 0; i < 25; i++) expect((await call(mcp, "invite_affiliate", { product: "a-shop", program: "vip", email: `p${i}@example.com` })).error).toBeUndefined();
+      const second = await clientFor(a.ownerId);
+      for (let i = 25; i < 50; i++) expect((await call(second, "invite_affiliate", { product: "a-shop", program: "vip", email: `p${i}@example.com` })).error).toBeUndefined();
+      expect((await call(second, "invite_affiliate", { product: "a-shop", program: "vip", email: "more@example.com" })).error).toMatch(/50 invites/);
+    });
+
     it("limits writes per key", async () => {
       for (let i = 0; i < 30; i++) {
         expect((await call(mcp, "set_affiliate_rate", { product: "a-shop", affiliate: a.affiliate.id, commissionRatePercent: 10 + i })).error).toBeUndefined();

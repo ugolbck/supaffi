@@ -28,7 +28,7 @@ export default async function AiConnectionPage() {
         <SetupTabs url={url} />
       </Section>
 
-      <Section title="Keys" actions={<NewKeyButton url={url} />} flush>
+      <Section title="Connections" actions={<NewKeyButton url={url} />} flush>
         <KeysTable
           keys={keys.map((k) => ({
             id: k.id,

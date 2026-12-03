@@ -639,6 +639,10 @@ test("an AI assistant invites someone to a closed program, and they join from th
   const stranger = await newPage(browser);
   await stranger.goto(new URL("/affiliates/signup/creators", link).toString());
   await expect(stranger.getByText("Invite only")).toBeVisible();
+  // A broken or expired invite says so, with no login for someone who has no account.
+  await stranger.goto(`${new URL("/affiliates/signup/creators", link).toString()}?invite=i1.x.y.z`);
+  await expect(stranger.getByText("This invite has expired")).toBeVisible();
+  await expect(stranger.getByRole("button", { name: "Log in" })).toHaveCount(0);
 });
 
 test("an AI assistant signs in and the owner approves it", async ({ browser }) => {

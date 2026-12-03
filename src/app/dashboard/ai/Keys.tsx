@@ -154,7 +154,7 @@ function RevokeButton({ id, name }: { id: string; name: string }) {
             disabled={pending}
             onClick={() => start(() => revokeKeyAction(id))}
           >
-            Revoke key
+            {pending ? "Revoking..." : "Revoke key"}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -164,7 +164,7 @@ function RevokeButton({ id, name }: { id: string; name: string }) {
 
 export function KeysTable({ keys }: { keys: KeyView[] }) {
   if (keys.length === 0) {
-    return <EmptyState icon={<KeyRound />} title="No keys yet" />;
+    return <EmptyState icon={<KeyRound />} title="No connections yet" />;
   }
   return (
     <Table>

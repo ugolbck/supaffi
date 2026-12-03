@@ -69,6 +69,7 @@ export function SignupForm({ action, linkHost, invite = null }: Props) {
               autoComplete="email"
               required
               readOnly={invite !== null}
+              className={invite ? "bg-muted text-muted-foreground" : undefined}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />

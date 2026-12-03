@@ -30,7 +30,7 @@ export default async function AffiliateSignupPage({
     if (!closed) notFound();
     return (
       <CenteredShell>
-        <InviteOnly merchantName={merchant.name} programName={closed} />
+        <InviteOnly merchantName={merchant.name} programName={closed} expired={typeof token === "string"} />
       </CenteredShell>
     );
   }

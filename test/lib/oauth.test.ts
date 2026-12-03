@@ -122,7 +122,7 @@ describe("OAuth for AI assistants", () => {
     });
 
     it("replaces the key an assistant had when it signs in again", async () => {
-      const first = approve(ownerId, false);
+      const first = approve(ownerId, false, Date.now() - 1000);
       const second = approve(ownerId, true);
       const exchange = (x: ReturnType<typeof approve>) =>
         exchangeCode({ grant_type: "authorization_code", code: x.code, client_id: x.clientId, redirect_uri: REDIRECT, code_verifier: x.verifier }, yes);
@@ -130,6 +130,9 @@ describe("OAuth for AI assistants", () => {
       const two = await exchange(second);
       if (!("accessToken" in one) || !("accessToken" in two)) throw new Error("refused");
       expect(await authenticateApiKey(one.accessToken)).toBeNull();
+      expect(await authenticateApiKey(two.accessToken)).toMatchObject({ canWrite: true });
+      // The first code, still within its five minutes, cannot take the newer key's place.
+      expect(await exchange(first)).toMatchObject({ error: "invalid_grant" });
       expect(await authenticateApiKey(two.accessToken)).toMatchObject({ canWrite: true });
       await createApiKey(ownerId, { name: "ChatGPT (signed in)", canWrite: false });
       expect(await db.apiKey.count({ where: { ownerId } })).toBe(2);

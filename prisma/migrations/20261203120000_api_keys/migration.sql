@@ -8,6 +8,7 @@ CREATE TABLE "ApiKey" (
     "prefix" TEXT NOT NULL,
     "canWrite" BOOLEAN NOT NULL DEFAULT false,
     "grantHash" TEXT,
+    "grantIssuedAt" TIMESTAMP(3),
     "lastUsedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

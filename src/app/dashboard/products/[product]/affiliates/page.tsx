@@ -229,7 +229,9 @@ export default async function AffiliatesPage({
               anyFilterActive={anyFilterActive}
             />
             {merchant.domain && programs.length > 0 && (
-              <InviteButton product={{ id: merchant.id, slug: merchant.slug }} programs={programs.map((p) => ({ id: p.id, name: p.name }))} />
+              <InviteButton product={{ id: merchant.id, slug: merchant.slug }} programs={programs.map((p) => ({ id: p.id, name: p.name }))}
+                defaultProgramId={filterProgram?.id ?? null}
+              />
             )}
             {signupLink ? (
               <CopyLinkButton link={signupLink} label="Copy link" />
