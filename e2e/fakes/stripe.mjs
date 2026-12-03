@@ -20,7 +20,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.PORT ?? 12111);
-const API_VERSION = "2026-09-30.endive";
+const API_VERSION = "2026-11-18.endive";
 
 const state = {
   endpoints: new Map(),

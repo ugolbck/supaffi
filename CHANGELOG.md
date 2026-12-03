@@ -8,6 +8,23 @@ below is not decoration.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Security
+
+- The container runs as an unprivileged user instead of root, and takes
+  Alpine's latest OpenSSL and zlib fixes when the image is built.
+- Changing the account email or password allows ten tries at the current
+  password per 15 minutes, so a stolen session cannot guess it.
+- Updated dependencies with known advisories: the migration tool's
+  `deepmerge-ts` and `effect`, and `minimatch` and `cross-spawn` in the build
+  tools.
+
+### Changed
+
+- Outgoing Stripe calls use API version 2026-11-18.endive (no breaking
+  changes from 2026-09-30.endive). Next.js 16.5, TypeScript 6.
+
 ## 0.10.0
 
 ### Changed
