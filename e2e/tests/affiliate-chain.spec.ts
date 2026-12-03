@@ -345,7 +345,7 @@ test("an affiliate link fills in the affiliate's code at checkout", async ({ bro
   const buyer = await newPage(browser);
   await buyer.goto(`${SHOP}/?via=${AFFILIATE.code}`);
   const banner = buyer.getByRole("region", { name: "Discount" });
-  await expect(banner).toContainText("Alice gave you 20% off for 3 months. Use code ALICE at checkout.");
+  await expect(banner).toContainText("Alice\u2019s code ALICE gives you 20% off for 3 months at checkout.");
   const link = buyer.getByTestId("payment-link");
   await expect(link).toHaveAttribute("href", /prefilled_promo_code=ALICE(&|$)/);
   const state = await (await request.get("http://127.0.0.1:12111/_test/state")).json();

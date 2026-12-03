@@ -471,6 +471,7 @@ describe("promo codes", () => {
       });
 
       it("carries the affiliate's live code, without asking Stripe", async () => {
+        await applyThroughLinks({ discountBanner: true });
         await db.affiliate.update({ where: { id: aliceId }, data: { name: "  Alice   Martin " } });
         await claimPromoCode(aliceId, "ALICE20");
         stripeStub.promotionCodes.list.mockClear();
@@ -481,10 +482,28 @@ describe("promo codes", () => {
           ref: "promo_ALICE20",
           label: "20% off for 3 months",
           name: "Alice",
-          banner: false,
+          banner: true,
         });
         expect(stripeStub.promotionCodes.list).not.toHaveBeenCalled();
         expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
+      });
+
+      it("hands out no name when the program shows no banner", async () => {
+        await db.affiliate.update({ where: { id: aliceId }, data: { name: "Alice" } });
+        await claimPromoCode(aliceId, "ALICE20");
+
+        expect(await linkDiscountFor(aliceId)).toMatchObject({ code: "ALICE20", name: null, banner: false });
+      });
+
+      it("makes no new code once the Owner turned the affiliate's code off", async () => {
+        await claimPromoCode(aliceId, "ALICE20");
+        const code = await db.affiliatePromoCode.findFirstOrThrow();
+        expect(await turnOffPromoCode(ownerId, merchantId, aliceId, code.id)).toEqual({ ok: true });
+        stripeStub.promotionCodes.create.mockClear();
+
+        expect(await linkDiscountFor(aliceId)).toBeNull();
+        expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
+        expect(await db.affiliatePromoCode.count({ where: { affiliateId: aliceId } })).toBe(1);
       });
 
       it("says what the code itself gives, when the program's discount changed after it was made", async () => {
@@ -580,6 +599,7 @@ describe("promo codes", () => {
       });
 
       it("greets by a first name only when it reads as one", async () => {
+        await applyThroughLinks({ discountBanner: true });
         await claimPromoCode(aliceId, "ALICE20");
         for (const [name, shown] of [
           ["Anne-Marie Dupont", "Anne-Marie"],

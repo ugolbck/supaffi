@@ -121,7 +121,7 @@ export default async function ProgramsPage({
             attributionDays={p.attributionWindowDays}
             holdingDays={p.holdingPeriodDays}
             affiliateCount={p.affiliateCount}
-            discount={p.discountRef ? p.discountLabel : null}
+            discount={p.discountRef ? `${p.discountLabel}${p.linkDiscount ? (p.discountBanner ? " · Applied through links, with banner" : " · Applied through links") : ""}` : null}
             signupLink={p.signupOpen && merchant.domain ? signupLinkFor(merchant.domain, p.slug, defaultSlug) : null}
             unlinked={p.signupOpen && !merchant.domain ? <SetDomainFirst slug={merchant.slug} className="px-2" /> : undefined}
             editHref={`${base}?edit=${p.id}`}

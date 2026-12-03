@@ -80,7 +80,8 @@ describe("GET /api/track/discount", () => {
 
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(await res.json()).toEqual({
-      discount: { code: "SARAH20", ref: "promo_a", label: "20% off for 3 months", name: "Sarah", banner: false },
+      // No banner on this program, so no name either.
+      discount: { code: "SARAH20", ref: "promo_a", label: "20% off for 3 months", name: null, banner: false },
     });
   });
 

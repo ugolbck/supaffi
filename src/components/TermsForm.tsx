@@ -293,6 +293,6 @@ function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount, banner, 
 
 const LINK_TIPS: Record<DiscountField["provider"], string> = {
   STRIPE:
-    "A visitor from an affiliate's link gets the affiliate's code filled in on your Payment Links. Turn on promotion codes on those links in Stripe. Buy buttons and pricing tables cannot take a code, so the banner shows it.",
-  POLAR: "A visitor from an affiliate's link gets the affiliate's code filled in on your Polar checkout links.",
+    "Fills in the affiliate's code on your Payment Links. Each Payment Link needs promotion codes turned on in Stripe. Buy buttons and pricing tables cannot take a code, so the banner shows it.",
+  POLAR: "Fills in the affiliate's code on your Polar checkout links.",
 };

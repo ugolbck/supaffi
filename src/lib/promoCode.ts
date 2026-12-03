@@ -318,6 +318,9 @@ export async function linkDiscountFor(affiliateId: string, now: number = Date.no
 
   let code = await liveIssuedCode(affiliateId);
   if (!code) {
+    // A code the Owner turned off stays off: no new one is made in its place.
+    // The Owner issues another from the affiliate's panel if they want one.
+    if (await db.affiliatePromoCode.count({ where: { affiliateId, issued: true } })) return null;
     const failedAt = failures.get(affiliateId);
     if (failedAt !== undefined && now - failedAt < RETRY_AFTER_MS) return null;
     let making = inFlight.get(affiliateId);
@@ -334,7 +337,8 @@ export async function linkDiscountFor(affiliateId: string, now: number = Date.no
 
   const label = code.discountLabel ?? discountLabel;
   if (!label) return null;
-  return { code: code.code, ref: code.promoCodeRef, label, name: firstName(affiliate.name), banner: discountBanner };
+  // The name is for the banner only, so it is not handed out without one.
+  return { code: code.code, ref: code.promoCodeRef, label, name: discountBanner ? firstName(affiliate.name) : null, banner: discountBanner };
 }
 
 function liveIssuedCode(affiliateId: string) {

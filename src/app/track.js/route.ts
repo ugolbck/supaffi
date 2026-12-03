@@ -140,8 +140,17 @@ export async function GET(req: NextRequest) {
       (d.name === null || (typeof d.name === "string" && d.name.length <= 40)) &&
       typeof d.banner === "boolean";
   }
+  // The app only sends a name that reads as one. The same rule here, since
+  // the cookie can be written by anything on the site; a name that fails it
+  // is dropped and the banner greets no one. Built at run time: an old browser
+  // without Unicode property escapes falls back to plain letters.
+  function nameOk(name) {
+    var rule;
+    try { rule = new RegExp("^\\\\p{L}(?:[\\\\p{L}\\\\p{M}'\u2019-]{0,18}\\\\p{L})?$", "u"); } catch (e) { rule = /^[A-Za-z]{1,20}$/; }
+    return typeof name === "string" && rule.test(name);
+  }
   function discountFor(d, t) {
-    return valid(d) ? { code: d.code, ref: d.ref, label: d.label, name: d.name, banner: d.banner, token: t } : null;
+    return valid(d) ? { code: d.code, ref: d.ref, label: d.label, name: nameOk(d.name) ? d.name : null, banner: d.banner, token: t } : null;
   }
   function readDiscount(t) {
     if (!t) return null;
@@ -254,11 +263,11 @@ export async function GET(req: NextRequest) {
     box.setAttribute("role", "region");
     box.setAttribute("aria-label", "Discount");
     var text = document.createElement("p");
-    text.appendChild(document.createTextNode((d.name ? d.name + " gave you " : "You get ") + d.label + ". Use code "));
+    text.appendChild(document.createTextNode(d.name ? d.name + "\u2019s code " : "Code "));
     var code = document.createElement("strong");
     code.textContent = d.code;
     text.appendChild(code);
-    text.appendChild(document.createTextNode(" at checkout."));
+    text.appendChild(document.createTextNode(" gives you " + d.label + " at checkout."));
     var close = document.createElement("button");
     close.setAttribute("type", "button");
     close.setAttribute("aria-label", "Close");
@@ -283,12 +292,37 @@ export async function GET(req: NextRequest) {
     seen = t;
     if (t === token) return;
     token = t;
-    // Written by another tab moments ago, from the app's own answer.
+    // Written by another tab moments ago, but anything on the site can write
+    // the cookie, so the banner waits for the app here as on a fresh page.
     discount = readDiscount(t);
-    confirmed = true;
+    confirmed = !discount;
     expose();
     scan(document.documentElement);
-    show();
+    if (confirmed) return show();
+    // The older affiliate's banner goes now, not once the app answers.
+    if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+    bar = null;
+    check(t);
+  }
+
+  // Asks the app whether the held discount still holds, then shows its banner.
+  function check(asked) {
+    return fetch(${discountUrl} + encodeURIComponent(asked))
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .catch(function () { return null; })
+      .then(function (data) {
+        // A newer click in another tab has taken over meanwhile.
+        if (token !== asked) return;
+        confirmed = true;
+        // No answer keeps the held discount; an answer replaces it.
+        if (data) {
+          discount = discountFor(data.discount, asked);
+          remember(discount);
+          expose();
+          scan(document.documentElement);
+        }
+        show();
+      });
   }
 
   // The banner is extra: a page that breaks it (a wrapped createElement, no
@@ -330,23 +364,7 @@ export async function GET(req: NextRequest) {
   if (!code) {
     run(token);
     if (confirmed) return;
-    var asked = token;
-    return fetch(${discountUrl} + encodeURIComponent(asked))
-      .then(function (res) { return res.ok ? res.json() : null; })
-      .catch(function () { return null; })
-      .then(function (data) {
-        // A newer click in another tab has taken over meanwhile.
-        if (token !== asked) return;
-        confirmed = true;
-        // No answer keeps the held discount; an answer replaces it.
-        if (data) {
-          discount = discountFor(data.discount, asked);
-          remember(discount);
-          expose();
-          scan(document.documentElement);
-        }
-        show();
-      });
+    return check(token);
   }
 
   fetch(${trackUrl} + encodeURIComponent(code) + (token ? "&token=" + encodeURIComponent(token) : ""))

@@ -673,13 +673,18 @@ describe.skipIf(!hasDatabase)("track.js", () => {
     it("moves the code to the newer affiliate's when the visitor comes back, and takes it off for one with none", async () => {
       const link = stripeLink();
       const own = stripeLink("https://buy.stripe.com/test_own?prefilled_promo_code=LAUNCH");
-      const { returnWith, body } = await runOn(await script(), {
+      const { returnWith, body, asked } = await runOn(await script(), {
         cookie: held("held_token"),
         build: (b) => [link, own].forEach((el) => b.appendChild(el)),
       });
       returnWith(held("newer_token", { ...DISCOUNT, code: "BOB10", name: "Bob" }));
       expect(promo(link)).toBe("BOB10");
-      expect(bar(body)!.text).toContain("Bob gave you");
+      // The cookie came from another tab, or from anything on the site, so
+      // the banner waits for the app as on a fresh page.
+      expect(bar(body)).toBeNull();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(asked).toContain("https://affiliates.acme.test/api/track/discount?token=newer_token");
+      expect(bar(body)!.text).toContain("Bob\u2019s code BOB10");
 
       returnWith(`${REFERRAL_COOKIE}=newest_token`);
       expect(promo(link)).toBeNull();
@@ -704,12 +709,12 @@ describe.skipIf(!hasDatabase)("track.js", () => {
 
     it("shows a banner with the affiliate's first name, the discount and the code", async () => {
       const { body } = await runOn(await script(), { search: "?via=sarah", answer: answer() });
-      expect(bar(body)!.text).toBe("Sarah gave you 20% off for 3 months. Use code SARAH20 at checkout.\u00d7");
+      expect(bar(body)!.text).toBe("Sarah\u2019s code SARAH20 gives you 20% off for 3 months at checkout.\u00d7");
     });
 
     it("says it plainly when the affiliate has no name", async () => {
       const { body } = await runOn(await script(), { search: "?via=sarah", answer: answer({ ...DISCOUNT, name: null }) });
-      expect(bar(body)!.text).toContain("You get 20% off for 3 months. Use code SARAH20 at checkout.");
+      expect(bar(body)!.text).toContain("Code SARAH20 gives you 20% off for 3 months at checkout.");
     });
 
     it("shows no banner when the program does not ask for one", async () => {
@@ -723,12 +728,16 @@ describe.skipIf(!hasDatabase)("track.js", () => {
       expect(promo(link)).toBe("SARAH20");
     });
 
-    it("puts the name in as text, never as markup", async () => {
-      const { body } = await runOn(await script(), { search: "?via=sarah", answer: answer({ ...DISCOUNT, name: "<b>x</b>" }) });
-      const host = bar(body)!;
-      const p = host.shadow!.children.find((c) => c.attrs.get("class") === "bar")!.children[0];
-      expect(p.children[0].tagName).toBe("#text");
-      expect(p.children[0].textContent).toBe("<b>x</b> gave you 20% off for 3 months. Use code ");
+    it("drops a name that does not read as one, whatever wrote it", async () => {
+      const code = await script();
+      for (const name of ["<b>x</b>", "Visit evil.example now", "x".repeat(30)]) {
+        const { body } = await runOn(code, { search: "?via=sarah", answer: answer({ ...DISCOUNT, name }) });
+        const p = bar(body)!.shadow!.children.find((c) => c.attrs.get("class") === "bar")!.children[0];
+        expect(p.children[0].tagName).toBe("#text");
+        expect(p.children[0].textContent).toBe("Code ");
+      }
+      const { body } = await runOn(code, { search: "?via=sarah", answer: answer({ ...DISCOUNT, name: "Zoë" }) });
+      expect(bar(body)!.text).toContain("Zoë\u2019s code SARAH20");
     });
 
     it("asks whether a held code still holds before showing its banner, and drops it if not", async () => {
@@ -749,7 +758,7 @@ describe.skipIf(!hasDatabase)("track.js", () => {
         build: (b) => b.appendChild(link),
       });
       expect(promo(link)).toBe("SARAH30");
-      expect(bar(body)!.text).toContain("Sarah gave you 30% off forever. Use code SARAH30 at checkout.");
+      expect(bar(body)!.text).toContain("Sarah\u2019s code SARAH30 gives you 30% off forever at checkout.");
     });
 
     it("keeps the held code when the app cannot be reached", async () => {
