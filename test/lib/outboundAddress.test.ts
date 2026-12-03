@@ -340,9 +340,21 @@ describe("fetching with private addresses blocked", () => {
     expect(plainFetch).not.toHaveBeenCalled();
     expect(seen).toEqual([]);
   });
+});
 
-  it("leaves the HTTPS check on the plain fetch when not blocking", async () => {
-    vi.doMock("@/extensions/installed-static", () => ({ installedStatic: {} }));
+// Apart from the suite above: a second mock of the same module registered in
+// one test races the first, and either can win.
+describe("fetching with private addresses allowed", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.doUnmock("@/extensions/installed-static");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves the HTTPS check on the plain fetch", async () => {
     const plainFetch = vi.fn(async () => new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", plainFetch);
     const { httpsReachable } = await import("@/lib/checks/dns");
