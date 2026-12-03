@@ -19,8 +19,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   revocable. An assistant can read products, programs, affiliates, links,
   promo codes, commissions with why each is held, payouts due and paid,
   reports with attributed revenue, top and quiet affiliates. With a read and
-  change key it can create and edit programs, invite affiliates, move them
-  between programs, set their rate, add links and promo codes, and approve,
+  change key it can create and edit programs, invite affiliates (emailed a
+  link to set their password when email is on), move them between programs, set their rate, add links and promo codes, and approve,
   void or confirm flagged commissions. It cannot mark payouts paid.
 
 ## 0.11.0

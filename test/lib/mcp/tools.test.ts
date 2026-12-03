@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import type { Client } from "@modelcontextprotocol/client";
 import { db } from "@/lib/db";
+import { encrypt } from "@/lib/crypto";
 import { createApiKey } from "@/lib/apiKey";
 import { resetMcpLimits } from "@/lib/mcp/endpoint";
 import { resetWriteLimit } from "@/lib/mcp/context";
@@ -163,18 +164,48 @@ describe("MCP tools", () => {
       expect((await call(mcp, "update_program", { product: "a-shop", program: "standard", name: "  " })).error).toBe("Name is required");
     });
 
-    it("invite_affiliate adds someone to a closed program with a password link", async () => {
+    it("invite_affiliate adds someone to a closed program, and says nothing was sent while email is off", async () => {
       const { data } = await call(mcp, "invite_affiliate", { product: "a-shop", program: "vip", name: "Bob", email: "Bob@Example.com", code: "bob-vip" });
       expect(data.affiliate.email).toBe("bob@example.com");
       expect(data.referralLink).toBe("https://a.example.com?via=bob-vip");
-      expect(data.passwordLink).toMatch(new RegExp(`^https://${a.merchant.domain!.replaceAll(".", "\\.")}/affiliates/password\\?token=`));
+      expect(data.invite).toMatch(/^Email is off for this product, so nothing was sent\. .*\/dashboard\/products\/a-shop\/affiliates\?affiliate=/);
+      // No password link is made, and none reaches the assistant.
+      expect(JSON.stringify(data)).not.toMatch(/token=/);
       const bob = await db.affiliate.findFirst({ where: { merchantId: a.merchant.id, email: "bob@example.com" } });
       expect(bob?.programId).toBe(a.vip.id);
-      expect(await db.affiliateLoginToken.count({ where: { affiliateId: bob!.id } })).toBe(1);
+      expect(await db.affiliateLoginToken.count({ where: { affiliateId: bob!.id } })).toBe(0);
 
       expect((await call(mcp, "invite_affiliate", { product: "a-shop", program: "vip", name: "Bob", email: "bob@example.com" })).error).toMatch(/already exists/);
       expect((await call(mcp, "invite_affiliate", { product: "a-shop", program: "vip", name: "Eve", email: "nope" })).error).toBe("Enter a valid email address");
       expect((await call(mcp, "invite_affiliate", { product: "a-shop", program: "vip", name: "Eve", email: "eve@example.com", code: "Bad Code" })).error).toBeTruthy();
+    });
+
+    it("invite_affiliate emails the link to set a password when email is on, and keeps it out of the answer", async () => {
+      await db.merchant.update({
+        where: { id: a.merchant.id },
+        data: { smtpHost: "smtp.example.com", smtpPort: 587, smtpUser: "u", smtpPasswordEnc: encrypt("p"), mailFrom: "hi@example.com", emailAffiliates: false },
+      });
+      const { data } = await call(mcp, "invite_affiliate", { product: "a-shop", program: "vip", name: "Cleo", email: "cleo@example.com" });
+      expect(data.invite).toBe("Emailed cleo@example.com their link and a link to set their password.");
+      expect(JSON.stringify(data)).not.toMatch(/token=/);
+      const emails = await db.email.findMany({ where: { merchantId: a.merchant.id } });
+      // To the affiliate only, even with affiliate emails off: the Owner added them.
+      expect(emails.map((e) => [e.to, e.subject])).toEqual([["cleo@example.com", "You're invited to the a shop affiliate program"]]);
+      expect(emails[0].text).toMatch(/\/affiliates\/password\?token=/);
+      expect(emails[0].text).toContain(data.referralLink);
+      const cleo = await db.affiliate.findFirstOrThrow({ where: { email: "cleo@example.com" } });
+      expect(await db.affiliateLoginToken.count({ where: { affiliateId: cleo.id } })).toBe(1);
+    });
+
+    it("never hands an affiliate's payout account to the assistant, only the method", async () => {
+      await db.affiliate.update({ where: { id: a.affiliate.id }, data: { payoutDetails: "PayPal: alice-pays@example.com" } });
+      const c = await seedCommission(a.merchant.id, a.affiliate.id, a.standard.id, "PENDING");
+      await db.commission.update({ where: { id: c.id }, data: { status: "PAYABLE" } });
+      const detail = await call(mcp, "get_affiliate", { product: "a-shop", affiliate: a.affiliate.id });
+      expect(detail.data.payout).toEqual({ method: "PayPal", detailsGiven: true });
+      const due = await call(mcp, "list_payouts_due", { product: "a-shop" });
+      expect(due.data.readyToPay[0].payout).toEqual({ method: "PayPal", detailsGiven: true });
+      expect(JSON.stringify([detail, due])).not.toContain("alice-pays@example.com");
     });
 
     it("move_affiliates moves several at once", async () => {

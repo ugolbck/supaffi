@@ -44,8 +44,13 @@ function ownerLink(path: string): string | null {
   return origin ? `${origin}${path}` : null;
 }
 
-/** A new Affiliate: the Owner hears who, and the Affiliate gets their link. */
-export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promise<void> {
+/**
+ * A new Affiliate: the Owner hears who, and the Affiliate gets their link.
+ * One the Owner `invited` has no password yet, so their email carries a link
+ * to set one, and goes out whatever the affiliate email switch says, like
+ * every password link. The Owner is not told about someone they added.
+ */
+export async function notifyAffiliateJoined(tx: Tx, affiliateId: string, options: { invited?: boolean } = {}): Promise<void> {
   const affiliate = await tx.affiliate.findUnique({
     where: { id: affiliateId },
     select: {
@@ -75,7 +80,7 @@ export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promis
   if (!mail) return;
 
   const emails: { key: string; email: OutgoingEmail }[] = [];
-  if (mail.notifyNewAffiliates) {
+  if (mail.notifyNewAffiliates && !options.invited) {
     emails.push({
       key: `joined:${affiliate.id}`,
       email: newAffiliateEmail({
@@ -89,7 +94,7 @@ export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promis
   }
   const link = affiliate.links[0];
   // A product whose domain was taken over has no affiliate pages to link to.
-  if (mail.emailAffiliates && link && merchant.domain) {
+  if ((mail.emailAffiliates || options.invited) && link && merchant.domain) {
     const terms = termsLine({
       rate: Number(affiliate.customCommissionRate ?? program.defaultCommissionRate),
       durationType: program.commissionDurationType,
@@ -105,7 +110,10 @@ export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promis
         link: linkUrl(merchant.websiteUrl, link),
         terms,
         discount: program.discountRef ? program.discountLabel : null,
-        href: `${originFor(merchant.domain)}/affiliates/dashboard`,
+        href: options.invited
+          ? `${originFor(merchant.domain)}/affiliates/password?token=${(await issueResetToken(tx, affiliate.id, LINK_TTL_MS, { replace: true })).rawToken}`
+          : `${originFor(merchant.domain)}/affiliates/dashboard`,
+        invited: options.invited,
       }),
     });
   }

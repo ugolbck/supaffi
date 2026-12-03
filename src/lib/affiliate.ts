@@ -28,6 +28,8 @@ export type CreateAffiliateInput = {
   code?: string;
   /** Argon2id hash of the password chosen at signup. */
   passwordHash?: string;
+  /** Added by the Owner, not signed up: emailed a link to set a password. */
+  invited?: boolean;
 };
 
 function normalizeEmail(email: string): string {
@@ -75,7 +77,7 @@ export async function createAffiliate(
       },
       select: { id: true, email: true },
     });
-    await notifyAffiliateJoined(tx, created.id);
+    await notifyAffiliateJoined(tx, created.id, { invited: input.invited });
     return created;
   });
 
@@ -692,16 +694,17 @@ export async function findOwnedAffiliate(
 
 /**
  * The Owner adds someone to a program themselves, as signing up would, but
- * with no password: the answer carries a password link for the Owner to send
- * them (see createAffiliateResetLink). The welcome email goes out as for a
- * signup when the product has email on. Works on a program whose signup is
- * closed, which is how the Owner brings someone into one.
+ * with no password. When the product has email on, they are emailed their
+ * link and a link to set a password (`emailed`). With email off nothing is
+ * sent, and the Owner hands them a password link from the affiliate's page.
+ * Works on a program whose signup is closed, which is how the Owner brings
+ * someone into one.
  */
 export async function inviteAffiliate(
   ownerId: string,
   merchantId: string,
   input: { programId: string; name: string; email: string; code?: string }
-): Promise<{ error: string } | { id: string; email: string; referralCode: string }> {
+): Promise<{ error: string } | { id: string; email: string; referralCode: string; emailed: boolean }> {
   await assertOwnsMerchant(ownerId, merchantId);
   const checked = validateSignupInput(input);
   if (checked.error !== null) return { error: checked.error };
@@ -714,8 +717,16 @@ export async function inviteAffiliate(
   const program = await db.program.findFirst({ where: { id: input.programId, merchantId }, select: { id: true } });
   if (!program) return { error: "Program not found on this product" };
 
-  const create = (withCode: string | undefined) =>
-    createAffiliate(merchantId, program.id, { name: checked.name, email: checked.email, ...(withCode ? { code: withCode } : {}) });
+  const create = async (withCode: string | undefined) => {
+    const created = await createAffiliate(merchantId, program.id, {
+      name: checked.name,
+      email: checked.email,
+      invited: true,
+      ...(withCode ? { code: withCode } : {}),
+    });
+    const sent = await db.email.count({ where: { merchantId, dedupeKey: `welcome:${created.id}` } });
+    return { ...created, emailed: sent > 0 };
+  };
   try {
     return await create(code);
   } catch (err) {

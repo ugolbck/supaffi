@@ -16,7 +16,6 @@ import {
   updateAffiliate,
 } from "@/lib/affiliate";
 import { validCustomRate } from "@/lib/affiliateInput";
-import { createAffiliateResetLink } from "@/lib/affiliatePassword";
 import { createLink, linkUrl, listLinksWithStats } from "@/lib/affiliateLink";
 import { addPromoCode, issuePromoCode, listPromoCodesWithStats, turnOffPromoCode } from "@/lib/promoCode";
 import {
@@ -44,6 +43,8 @@ import {
 } from "@/lib/analytics";
 import { getTrackingStatus } from "@/lib/tracking";
 import { originFor } from "@/lib/url";
+import { dashboardOrigin } from "@/lib/instance";
+import { methodLabel, parsePayoutDetails } from "@/lib/payoutMethod";
 import { ToolError, ownedProduct, run, takeWrite } from "@/lib/mcp/context";
 
 // Every tool acts as the key's Owner and goes through the same functions the
@@ -80,6 +81,16 @@ async function affiliateOf(ownerId: string, merchantId: string, affiliateId: str
   const affiliate = await findOwnedAffiliate(ownerId, merchantId, affiliateId);
   if (!affiliate) throw new ToolError("Affiliate not found on this product. Call list_affiliates for the ids.");
   return affiliate;
+}
+
+/**
+ * How an affiliate asked to be paid, without the account itself. An assistant
+ * reports who to pay and how; the address or IBAN stays in the dashboard and
+ * the payout files, rather than going to whichever AI service is connected.
+ */
+function payoutMethod(details: string | null) {
+  if (!details?.trim()) return { method: null, detailsGiven: false };
+  return { method: methodLabel(parsePayoutDetails(details).method), detailsGiven: true };
 }
 
 /** Why an unpaid commission is not payable yet, in words, or null. */
@@ -267,7 +278,7 @@ function registerReadTools(server: McpServer, ownerId: string) {
     {
       title: "Affiliate details",
       description:
-        "Everything about one affiliate: program and rate, clicks, sales and money in a time window and the one before, what they are owed and were paid, every referral link and promo code with its own results, referred subscribers still paying, recent commissions, payout history and where they want to be paid.",
+        "Everything about one affiliate: program and rate, clicks, sales and money in a time window and the one before, what they are owed and were paid, every referral link and promo code with its own results, referred subscribers still paying, recent commissions, payout history and how they want to be paid (the method, not the account).",
       inputSchema: z.object({ product, affiliate: id("The affiliate's id, from list_affiliates"), range }),
       annotations: READ,
     },
@@ -290,7 +301,7 @@ function registerReadTools(server: McpServer, ownerId: string) {
           email: a.email,
           joinedAt: a.createdAt,
           hasPassword: a.hasPassword,
-          payoutDetails: a.payoutDetails,
+          payout: payoutMethod(a.payoutDetails),
           program: program && { id: program.id, name: program.name },
           commissionRatePercent: a.customCommissionRate ?? program?.defaultCommissionRate.toString(),
           rateIsCustom: a.customCommissionRate !== null,
@@ -387,7 +398,7 @@ function registerReadTools(server: McpServer, ownerId: string) {
     {
       title: "Payouts due",
       description:
-        "What each affiliate can be paid now, per currency, with where they want to be paid, and balances still below their program's minimum payout. Also the product's total owed and payable now.",
+        "What each affiliate can be paid now, per currency, with how they want to be paid (the method, not the account), and balances still below their program's minimum payout. Also the product's total owed and payable now. Paying happens in the dashboard.",
       inputSchema: z.object({ product }),
       annotations: READ,
     },
@@ -395,8 +406,9 @@ function registerReadTools(server: McpServer, ownerId: string) {
       run(async () => {
         const p = await ownedProduct(ownerId, ref);
         const [groups, owed] = await Promise.all([getPayableGroups(ownerId, p.id), getOwedTotals(ownerId, p.id)]);
-        const due = groups.map(({ commissions: _rows, commissionIds, shortfall, ...g }) => ({
+        const due = groups.map(({ commissions: _rows, commissionIds, shortfall, payoutDetails, ...g }) => ({
           ...g,
+          payout: payoutMethod(payoutDetails),
           commissions: commissionIds.length,
           belowMinimum: shortfall,
         }));
@@ -553,7 +565,7 @@ function registerWriteTools(server: McpServer, principal: ApiKeyPrincipal) {
     {
       title: "Invite affiliate",
       description:
-        "Adds someone to a program, open or closed, and answers a one-time link (valid 3 days) where they set their password. Send them that link. When the product has email on, they also get the welcome email.",
+        "Adds someone to a program, open or closed. When the product has email on, they are emailed their referral link and a link to set their password. With email off nothing is sent: the Owner sends them a password link from their page in the dashboard.",
       inputSchema: z.object({
         product,
         program: id("The program's id or slug"),
@@ -569,11 +581,13 @@ function registerWriteTools(server: McpServer, principal: ApiKeyPrincipal) {
         const program = await ownedProgram(p.id, programRef);
         const created = await inviteAffiliate(ownerId, p.id, { programId: program.id, name, email, ...(code !== undefined ? { code } : {}) });
         if ("error" in created) throw new ToolError(created.error);
-        const token = await createAffiliateResetLink(ownerId, p.id, created.id);
+        const page = `/dashboard/products/${p.slug}/affiliates?affiliate=${created.id}`;
         return {
-          affiliate: created,
+          affiliate: { id: created.id, email: created.email, referralCode: created.referralCode },
           referralLink: linkUrl(p.websiteUrl, { code: created.referralCode, destinationPath: null }),
-          passwordLink: p.domain && token ? `${originFor(p.domain)}/affiliates/password?token=${token}` : null,
+          invite: created.emailed
+            ? `Emailed ${created.email} their link and a link to set their password.`
+            : `Email is off for this product, so nothing was sent. Send them a password link from their page in the dashboard: ${dashboardOrigin() ?? ""}${page}`,
         };
       })
   );
