@@ -33,6 +33,8 @@ type Program = {
   signupOpen: boolean;
   discountRef: string | null;
   discountLabel: string | null;
+  linkDiscount: boolean;
+  discountBanner: boolean;
   minimumPayout: string | null;
   affiliateCount: number;
 };
@@ -87,6 +89,9 @@ export default async function ProgramsPage({
       ? {
           coupons,
           value: p?.discountRef ?? null,
+          linkDiscount: p?.linkDiscount ?? false,
+          banner: p?.discountBanner ?? false,
+          provider: merchant.paymentProvider,
           replaceKeyHref: `/dashboard/products/${merchant.slug}/settings?replace=payment-key`,
           // Polar has no first-purchase rule; each code is limited to one use per customer.
           rule: merchant.paymentProvider === "POLAR" ? "Once per customer." : "New customers only.",

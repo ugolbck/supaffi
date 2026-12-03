@@ -19,6 +19,9 @@ export type ProgramInput = {
   /** Left out by onboarding too. Null takes the discount away. See `programDiscount`. */
   discountRef?: string | null;
   discountLabel?: string | null;
+  /** Left out by onboarding too. Only on with a discount. */
+  linkDiscount?: boolean;
+  discountBanner?: boolean;
 };
 
 /**
@@ -107,6 +110,8 @@ export async function listProgramsForMerchant(
     signupOpen: boolean;
     discountRef: string | null;
     discountLabel: string | null;
+    linkDiscount: boolean;
+    discountBanner: boolean;
     minimumPayout: string | null;
     affiliateCount: number;
   }[]
@@ -127,6 +132,8 @@ export async function listProgramsForMerchant(
       signupOpen: true,
       discountRef: true,
       discountLabel: true,
+      linkDiscount: true,
+      discountBanner: true,
       minimumPayout: true,
       _count: { select: { affiliates: true } },
     },

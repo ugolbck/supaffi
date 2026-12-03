@@ -6,6 +6,7 @@ import { servedDomain } from "@/lib/domainOwnership";
 import { REFERRAL_QUERY_PARAM } from "@/lib/referral";
 import { clientAddress, isPrivateAddress } from "@/lib/clientAddress";
 import { isClickLimited, rememberClick } from "@/lib/trackThrottle";
+import { linkDiscountWithin } from "@/lib/promoCode";
 
 const CORS = { "Access-Control-Allow-Origin": "*" };
 
@@ -83,7 +84,7 @@ export async function GET(req: NextRequest) {
       held.fraudConfirmedAt === null &&
       Date.now() - held.createdAt.getTime() < RELOAD_WINDOW_MS
     ) {
-      return NextResponse.json({ referralToken: heldToken }, { headers: CORS });
+      return answer(heldToken, link.affiliate.id);
     }
   }
 
@@ -113,5 +114,16 @@ export async function GET(req: NextRequest) {
     },
   });
 
-  return NextResponse.json({ referralToken }, { headers: CORS });
+  return answer(referralToken, link.affiliate.id);
+}
+
+/**
+ * The token, and the discount the Affiliate's program applies through their
+ * link, if any. A discount that cannot be had in time (the provider slow or
+ * down, the key short of a permission) leaves the click as it is: tracked,
+ * with no discount.
+ */
+async function answer(referralToken: string, affiliateId: string) {
+  const discount = await linkDiscountWithin(affiliateId);
+  return NextResponse.json(discount ? { referralToken, discount } : { referralToken }, { headers: CORS });
 }

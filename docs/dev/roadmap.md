@@ -11,6 +11,13 @@ costs, then the rest of the program.
 
 ## Up next
 
+### A discount for the referred customer
+Two-sided rewards: a program can apply its discount through affiliate links.
+The click hands the affiliate's code to the tracking script, making it in the
+provider first if they have none, and the script fills it in on Payment Links
+(`prefilled_promo_code`) and Polar checkout links (`discount_code`), with an
+optional banner. Checkouts built in code read it from a cookie.
+
 ### Payouts
 A minimum payout per program, below which an affiliate is not paid yet, and
 the reason each commission is on hold: holding period, below the minimum, or
@@ -61,10 +68,6 @@ who is missing one.
 
 ### Lemon Squeezy
 A provider folder next to Paddle's.
-
-### A discount for the referred customer
-Two-sided rewards: the customer who came through an affiliate gets a discount
-on their purchase.
 
 ### Affiliate kit
 The product's logo and colours on the affiliate pages, and banners, copy and
@@ -154,3 +157,11 @@ outside or from Dependabot. No scheduled runs.
   existing customers use codes, expiry dates and usage caps, moving existing
   codes to a program's new coupon (they keep the discount they were made
   with), and telling the owner when an affiliate's claim fails on their key.
+- A discount applied through links only fills in Payment Links that allow
+  promotion codes; Stripe ignores the code on the others. Buy buttons and
+  pricing tables take no code at all, so their customers type the one the
+  banner shows. Stripe's docs say codes for first orders only do not work as
+  expected on one-time Payment Links, which make guest customers.
+- An affiliate whose code cannot be made when their link is clicked (a key
+  without the permission, the provider down) is not asked about again for ten
+  minutes, per process; their visitors get no discount meanwhile.

@@ -17,6 +17,7 @@ import { db } from "@/lib/db";
 import { GET } from "@/app/api/track/route";
 import { REFERRAL_QUERY_PARAM } from "@/lib/referral";
 import { resetTrackThrottle } from "@/lib/trackThrottle";
+import { resetLinkCodeFailures } from "@/lib/promoCode";
 
 let hasDatabase = false;
 if (process.env.DATABASE_URL) {
@@ -80,8 +81,10 @@ function requestFor(host: string, code: string, headers: Record<string, string> 
 describe.skipIf(!hasDatabase)("GET /api/track", () => {
   beforeEach(async () => {
     resetTrackThrottle();
+    resetLinkCodeFailures();
     await db.referredSubscription.deleteMany();
     await db.click.deleteMany();
+    await db.affiliatePromoCode.deleteMany();
     await db.retiredLinkCode.deleteMany();
     await db.affiliateLink.deleteMany();
     await db.affiliate.deleteMany();
@@ -93,6 +96,7 @@ describe.skipIf(!hasDatabase)("GET /api/track", () => {
   afterAll(async () => {
     await db.referredSubscription.deleteMany();
     await db.click.deleteMany();
+    await db.affiliatePromoCode.deleteMany();
     await db.retiredLinkCode.deleteMany();
     await db.affiliateLink.deleteMany();
     await db.affiliate.deleteMany();
@@ -210,5 +214,66 @@ describe.skipIf(!hasDatabase)("GET /api/track", () => {
 
     expect(res.status).toBe(404);
     expect(await db.click.count()).toBe(0);
+  });
+
+  describe("a program that applies its discount through links", () => {
+    async function withDiscount(tag: string, program: { discountBanner?: boolean; linkDiscount?: boolean } = {}) {
+      const seeded = await seedMerchantWithAffiliate(tag);
+      await db.program.update({
+        where: { id: seeded.affiliate.programId },
+        data: { discountRef: "coupon_20", discountLabel: "20% off for 3 months", linkDiscount: true, ...program },
+      });
+      await db.affiliate.update({ where: { id: seeded.affiliate.id }, data: { name: "Sarah Lee" } });
+      return seeded;
+    }
+    const giveCode = (merchantId: string, affiliateId: string) =>
+      db.affiliatePromoCode.create({
+        data: { merchantId, affiliateId, promoCodeRef: "promo_123", code: "SARAH20", issued: true, discountLabel: "20% off for 3 months" },
+      });
+
+    it("hands back the affiliate's code with the token", async () => {
+      const a = await withDiscount("a", { discountBanner: true });
+      await giveCode(a.merchant.id, a.affiliate.id);
+
+      const body = await (await GET(requestFor(a.merchant.domain, a.link.code))).json();
+
+      expect(body).toEqual({
+        referralToken: expect.any(String),
+        discount: { code: "SARAH20", ref: "promo_123", label: "20% off for 3 months", name: "Sarah", banner: true },
+      });
+    });
+
+    it("hands it back on a reload too", async () => {
+      const a = await withDiscount("a");
+      await giveCode(a.merchant.id, a.affiliate.id);
+      const first = await (await GET(requestFor(a.merchant.domain, a.link.code))).json();
+
+      const reload = await (
+        await GET(new NextRequest(`http://${a.merchant.domain}/api/track?${REFERRAL_QUERY_PARAM}=${a.link.code}&token=${first.referralToken}`, { headers: { host: a.merchant.domain } }))
+      ).json();
+
+      expect(reload).toEqual({ referralToken: first.referralToken, discount: expect.objectContaining({ code: "SARAH20" }) });
+      expect(await db.click.count()).toBe(1);
+    });
+
+    it("hands back only the token when the program does not apply it through links", async () => {
+      const a = await withDiscount("a", { linkDiscount: false });
+      await giveCode(a.merchant.id, a.affiliate.id);
+
+      const body = await (await GET(requestFor(a.merchant.domain, a.link.code))).json();
+
+      expect(Object.keys(body)).toEqual(["referralToken"]);
+    });
+
+    it("still tracks the click when the code cannot be made", async () => {
+      // No payment key to make the code with.
+      const a = await withDiscount("a");
+
+      const res = await GET(requestFor(a.merchant.domain, a.link.code));
+
+      expect(res.status).toBe(200);
+      expect(Object.keys(await res.json())).toEqual(["referralToken"]);
+      expect(await db.click.count()).toBe(1);
+    });
   });
 });

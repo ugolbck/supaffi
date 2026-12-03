@@ -29,7 +29,7 @@ A product can sell through Polar instead of Stripe. It is picked when the produc
 - Refunds, partial or full, lower or cancel the commission, including refunds Polar makes on its own to head off a chargeback.
 - Self-referrals are flagged by email only. Polar does not share the card used.
 - Polar sends no event for chargebacks, so an open chargeback does not hold its commission. The holding period is the protection.
-- **Promo codes.** A program picks one of your Polar discounts, and each affiliate's code is a new discount copied from it, under their code. You can also link a discount code that already exists in Polar. Polar has no new-customers-only rule, so each code can be used once per customer instead. Turning off a code Supaffi made deletes it in Polar.
+- **Promo codes.** A program picks one of your Polar discounts, and each affiliate's code is a new discount copied from it, under their code. You can also link a discount code that already exists in Polar. Polar has no new-customers-only rule, so each code can be used once per customer instead. Turning off a code Supaffi made deletes it in Polar. A program can also apply its discount through affiliate links, which fills in the affiliate's code on your Polar checkout links.
 
 ### Tracking a referral
 
@@ -38,6 +38,7 @@ A product can sell through Polar instead of Stripe. It is picked when the produc
 - Stripe Payment Links, buy buttons and pricing tables need no code of yours. The script adds the referral to them on your pages, including ones that appear after the page loads.
 - The last affiliate link a visitor used gets the credit, as long as they buy within the attribution window you set, up to 90 days.
 - **Promo codes.** Pick one of your Stripe coupons as a program's discount, and each affiliate in it can claim their own code for it, named by them, which Supaffi creates in Stripe. Codes are for new customers only. A customer who uses one at checkout credits that affiliate, whether or not they clicked a link. A code beats another affiliate's link on the same purchase. Sales with a code follow every rule below, and a subscription keeps earning after the code's discount ends.
+- **Discount through links.** A program can also apply its discount to visitors from an affiliate's link: the script fills in the affiliate's code on your Payment Links, and an optional banner on your site shows it. Supaffi makes the affiliate's code on their first visitor if they have none. Payment Links need promotion codes turned on in Stripe for the code to apply. Buy buttons and pricing tables cannot take a code, so their customers type the one the banner shows.
 - You can also make the code for an affiliate yourself, or give them a promotion code that already exists in Stripe. Turning a code off deactivates it in Stripe if Supaffi made it, and it credits nobody from then on. What it already brought in keeps earning.
 - Promo codes need a Stripe key that can read coupons and create promotion codes. Keys made before promo codes existed keep working for everything else, and the screens that need the permissions tell you to replace the key.
 
@@ -96,7 +97,7 @@ These are outside the product on purpose. They may come later if users need them
 - **Stripe Connect** platforms and marketplaces.
 - **Sending money.** Supaffi records payouts. It never pays affiliates itself.
 - **Tax forms and withholding** for affiliates, such as 1099 or W-8.
-- **Fixed-amount commissions, tiers based on volume, minimum payout thresholds,** and multi-level or two-sided rewards such as a discount for the referred customer.
+- **Fixed-amount commissions, tiers based on volume, minimum payout thresholds,** and multi-level rewards.
 - **Commissions on signups, leads or free trials** that never pay.
 - **Other attribution models,** such as first click or split credit.
 - **Promo codes used outside checkout,** such as one a customer adds in Stripe's customer portal or one applied to an existing subscription through the API.

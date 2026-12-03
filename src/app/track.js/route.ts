@@ -3,27 +3,48 @@ import type { PaymentProvider } from "@prisma/client";
 import { db } from "@/lib/db";
 import { ext } from "@/extensions";
 import { servedDomain } from "@/lib/domainOwnership";
-import { REFERRAL_CLIENT_REFERENCE_PREFIX, REFERRAL_COOKIE, REFERRAL_QUERY_PARAM } from "@/lib/referral";
+import { DISCOUNT_COOKIE, REFERRAL_CLIENT_REFERENCE_PREFIX, REFERRAL_COOKIE, REFERRAL_QUERY_PARAM } from "@/lib/referral";
 import { originFor } from "@/lib/url";
 
 // The hosted checkout links each provider builds without the Merchant's code,
-// and the query parameter that carries a reference through to the sale.
+// the query parameter that carries a reference through to the sale, and the
+// one that fills in a promo code.
 // Stripe's Payment Links take client_reference_id. Polar's checkout links take
 // reference_id, which Polar copies into the checkout's metadata
 // (polar.sh/docs/features/checkout/links). Polar also serves them from its API
 // hosts, as /v1/checkout-links/<id>/redirect, which is the sandbox's only form.
-const CHECKOUT_LINKS: Record<PaymentProvider, { hosts: string[]; param: string; selector: string }> = {
+//
+// Payment Links take prefilled_promo_code, which "has no effect" unless the
+// link allows promotion codes, and an invalid one "is ignored"
+// (docs.stripe.com/payment-links/customize). Buy buttons and pricing tables
+// have no attribute for one (payment-links/buy-button), so their customers
+// type the code the banner shows. Polar's checkout links take discount_code,
+// "Prefill the discount code field" (polar.sh/docs/features/checkout/links).
+const CHECKOUT_LINKS: Record<PaymentProvider, { hosts: string[]; param: string; promoParam: string; selector: string }> = {
   STRIPE: {
     hosts: ["buy.stripe.com"],
     param: "client_reference_id",
+    promoParam: "prefilled_promo_code",
     selector: 'a[href*="buy.stripe.com"], stripe-buy-button, stripe-pricing-table',
   },
   POLAR: {
     hosts: ["buy.polar.sh", "api.polar.sh", "sandbox-api.polar.sh"],
     param: "reference_id",
+    promoParam: "discount_code",
     selector: 'a[href*="buy.polar.sh"], a[href*="polar.sh/v1/checkout-links/"]',
   },
 };
+
+// The banner's look. System fonts and plain colours, so it sits on any site
+// without loading anything.
+const BANNER_CSS = [
+  ".bar{position:relative;display:flex;align-items:center;justify-content:center;margin:0;padding:12px 56px;background:#111;color:#fff;font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center;box-shadow:0 -1px 0 rgba(255,255,255,.08)}",
+  "p{margin:0}",
+  "strong{font-weight:600;letter-spacing:.06em}",
+  "button{position:absolute;top:50%;right:12px;width:32px;height:32px;margin-top:-16px;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;font-family:inherit;font-size:20px;line-height:1;cursor:pointer;opacity:.7}",
+  "button:hover{opacity:1;background:rgba(255,255,255,.12)}",
+  "button:focus-visible{opacity:1;outline:2px solid #fff;outline-offset:1px}",
+].join("");
 
 // Served at /track.js on the Merchant's own Supaffi domain, embedded on
 // the Merchant's actual site with a plain <script src="..."> tag — a
@@ -65,6 +86,7 @@ export async function GET(req: NextRequest) {
   }
 
   const trackUrl = JSON.stringify(`${originFor(merchant.domain)}/api/track?${REFERRAL_QUERY_PARAM}=`);
+  const discountUrl = JSON.stringify(`${originFor(merchant.domain)}/api/track/discount?token=`);
   const links = CHECKOUT_LINKS[merchant.paymentProvider];
 
   const script = `
@@ -91,6 +113,62 @@ export async function GET(req: NextRequest) {
   // reading back the older value.
   var seen = token;
 
+  // Lifetime and flags shared by both cookies. A generous fixed client-side
+  // lifetime, just so the browser doesn't drop the cookie too early. The
+  // Attribution Window itself is enforced server-side against
+  // Click.expiresAt when a purchase comes in, not by this cookie's own
+  // duration.
+  //
+  // SameSite=Lax, never None: these cookies are only ever read first-party,
+  // by the Merchant's own checkout code on their own domain. Secure is added
+  // only over HTTPS, because a Secure cookie on a plain-HTTP dev site is
+  // silently dropped and tracking would fail with no error.
+  function attrs(maxAge) {
+    return "; path=/; max-age=" + maxAge + "; SameSite=Lax" + (window.location.protocol === "https:" ? "; Secure" : "");
+  }
+
+  // The discount the affiliate's program applies through their link, as
+  // /api/track gave it with the token. Kept with that token and read back only
+  // for it, so a cookie left from an older affiliate's click can never put
+  // their code on a newer one's checkout. Checked before use, because anything
+  // on the page can write this cookie.
+  var DISCOUNT = ${JSON.stringify(`${DISCOUNT_COOKIE}=`)};
+  function valid(d) {
+    return !!d && typeof d.code === "string" && /^[A-Z0-9]{3,20}$/.test(d.code) &&
+      typeof d.ref === "string" && /^[A-Za-z0-9_-]{1,255}$/.test(d.ref) &&
+      typeof d.label === "string" && d.label.length > 0 && d.label.length <= 100 &&
+      (d.name === null || (typeof d.name === "string" && d.name.length <= 40)) &&
+      typeof d.banner === "boolean";
+  }
+  function discountFor(d, t) {
+    return valid(d) ? { code: d.code, ref: d.ref, label: d.label, name: d.name, banner: d.banner, token: t } : null;
+  }
+  function readDiscount(t) {
+    if (!t) return null;
+    var held = document.cookie.split("; ").filter(function (c) {
+      return c.indexOf(DISCOUNT) === 0;
+    })[0];
+    if (!held) return null;
+    var d;
+    try { d = JSON.parse(decodeURIComponent(held.slice(DISCOUNT.length))); } catch (e) { return null; }
+    return d && d.token === t ? discountFor(d, t) : null;
+  }
+  var discount = readDiscount(token);
+  // A discount kept from an earlier page goes on the links at once (a stale
+  // code at checkout is ignored, or the customer clears it), but the banner
+  // waits until the app says it still holds.
+  var confirmed = !discount;
+  function remember(d) {
+    document.cookie = DISCOUNT + (d ? encodeURIComponent(JSON.stringify(d)) + attrs(60 * 60 * 24 * 90) : attrs(0));
+  }
+
+  // What a checkout the Merchant builds in code passes on: the code's id at
+  // the provider, and its text.
+  function expose() {
+    window.supaffi = window.supaffi || {};
+    window.supaffi.discount = discount ? { code: discount.code, ref: discount.ref } : null;
+  }
+
   // Checkouts the provider builds without the Merchant's code (Stripe's
   // Payment Links, buy buttons and pricing tables, Polar's checkout links)
   // have no place for metadata, so they carry the token in the link's
@@ -99,6 +177,10 @@ export async function GET(req: NextRequest) {
   // Merchant's own and is never overwritten.
   var LINK_HOSTS = ${JSON.stringify(links.hosts)};
   var LINK_PARAM = ${JSON.stringify(links.param)};
+  // A promo code already on a link is the Merchant's own and is kept, unless
+  // this script put it there; then it follows the current discount.
+  var PROMO_PARAM = ${JSON.stringify(links.promoParam)};
+  var written = Object.create(null);
   function tag(el) {
     var name = el.tagName.toLowerCase();
     var ref = ${JSON.stringify(REFERRAL_CLIENT_REFERENCE_PREFIX)} + token;
@@ -108,10 +190,25 @@ export async function GET(req: NextRequest) {
     if (name === "a") {
       var url;
       try { url = new URL(el.href); } catch (e) { return; }
+      if (LINK_HOSTS.indexOf(url.hostname) < 0) return;
+      var changed = false;
       var cur = url.searchParams.get(LINK_PARAM);
-      if (LINK_HOSTS.indexOf(url.hostname) < 0 || taken(cur) || cur === ref) return;
-      url.searchParams.set(LINK_PARAM, ref);
-      el.href = url.href;
+      if (!taken(cur) && cur !== ref) {
+        url.searchParams.set(LINK_PARAM, ref);
+        changed = true;
+      }
+      var promo = url.searchParams.get(PROMO_PARAM);
+      var want = discount ? discount.code : null;
+      if ((!promo || written[promo]) && promo !== want) {
+        if (want) {
+          url.searchParams.set(PROMO_PARAM, want);
+          written[want] = true;
+        } else {
+          url.searchParams.delete(PROMO_PARAM);
+        }
+        changed = true;
+      }
+      if (changed) el.href = url.href;
     } else if (name === "stripe-buy-button" || name === "stripe-pricing-table") {
       var attr = el.getAttribute("client-reference-id");
       if (taken(attr) || attr === ref) return;
@@ -128,6 +225,57 @@ export async function GET(req: NextRequest) {
     for (var i = 0; i < found.length; i++) tag(found[i]);
   }
 
+  // A bar at the bottom of the page saying what the visitor gets and the code,
+  // for programs that ask for it. In its own shadow root, so the Merchant's
+  // styles and this one's never meet. Closed for good for that code.
+  var CLOSED = "__supaffi_banner_closed";
+  var bar = null;
+  var waiting = false;
+  function closed(code) {
+    try { return window.localStorage.getItem(CLOSED) === code; } catch (e) { return false; }
+  }
+  function banner() {
+    if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+    bar = null;
+    var d = discount;
+    if (!d || !d.banner || !confirmed || closed(d.code)) return;
+    if (!document.body) {
+      if (!waiting) document.addEventListener("DOMContentLoaded", banner);
+      waiting = true;
+      return;
+    }
+    var host = document.createElement("div");
+    host.setAttribute("style", "position:fixed;left:0;right:0;bottom:0;z-index:2147483647");
+    var root = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
+    var style = document.createElement("style");
+    style.textContent = ${JSON.stringify(BANNER_CSS)};
+    var box = document.createElement("div");
+    box.setAttribute("class", "bar");
+    box.setAttribute("role", "region");
+    box.setAttribute("aria-label", "Discount");
+    var text = document.createElement("p");
+    text.appendChild(document.createTextNode((d.name ? d.name + " gave you " : "You get ") + d.label + ". Use code "));
+    var code = document.createElement("strong");
+    code.textContent = d.code;
+    text.appendChild(code);
+    text.appendChild(document.createTextNode(" at checkout."));
+    var close = document.createElement("button");
+    close.setAttribute("type", "button");
+    close.setAttribute("aria-label", "Close");
+    close.textContent = "\u00d7";
+    close.addEventListener("click", function () {
+      try { window.localStorage.setItem(CLOSED, d.code); } catch (e) {}
+      if (host.parentNode) host.parentNode.removeChild(host);
+      if (bar === host) bar = null;
+    });
+    box.appendChild(text);
+    box.appendChild(close);
+    root.appendChild(style);
+    root.appendChild(box);
+    bar = host;
+    document.body.appendChild(host);
+  }
+
   // Picks up a newer click made in another tab since this page loaded.
   function refresh() {
     var t = readHeld();
@@ -135,13 +283,26 @@ export async function GET(req: NextRequest) {
     seen = t;
     if (t === token) return;
     token = t;
+    // Written by another tab moments ago, from the app's own answer.
+    discount = readDiscount(t);
+    confirmed = true;
+    expose();
     scan(document.documentElement);
+    show();
+  }
+
+  // The banner is extra: a page that breaks it (a wrapped createElement, no
+  // shadow DOM) must still have its links tagged, which run before it.
+  function show() {
+    try { banner(); } catch (e) {}
   }
 
   function run(t) {
     if (!t) return;
     token = t;
+    expose();
     scan(document.documentElement);
+    show();
     // Elements added later (single-page apps, async embeds) get tagged too.
     if (window.MutationObserver) {
       new MutationObserver(function (records) {
@@ -166,7 +327,27 @@ export async function GET(req: NextRequest) {
 
   // Without ?via= the held token is all there is. With it, the fresh token
   // replaces the held one, so links are tagged once it has arrived.
-  if (!code) return run(token);
+  if (!code) {
+    run(token);
+    if (confirmed) return;
+    var asked = token;
+    return fetch(${discountUrl} + encodeURIComponent(asked))
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .catch(function () { return null; })
+      .then(function (data) {
+        // A newer click in another tab has taken over meanwhile.
+        if (token !== asked) return;
+        confirmed = true;
+        // No answer keeps the held discount; an answer replaces it.
+        if (data) {
+          discount = discountFor(data.discount, asked);
+          remember(discount);
+          expose();
+          scan(document.documentElement);
+        }
+        show();
+      });
+  }
 
   fetch(${trackUrl} + encodeURIComponent(code) + (token ? "&token=" + encodeURIComponent(token) : ""))
     .then(function (res) { return res.ok ? res.json() : null; })
@@ -175,21 +356,13 @@ export async function GET(req: NextRequest) {
       if (!data || !data.referralToken) return run(token);
       window.supaffi = window.supaffi || {};
       window.supaffi.referralToken = data.referralToken;
-      // A generous fixed client-side lifetime, just so the browser doesn't
-      // drop the cookie too early. The Attribution Window itself is
-      // enforced server-side against Click.expiresAt when a purchase comes
-      // in, not by this cookie's own duration.
-      //
-      // SameSite=Lax, never None: this cookie is only ever read first-party,
-      // by the Merchant's own checkout code on their own domain. Secure is
-      // added only over HTTPS, because a Secure cookie on a plain-HTTP dev
-      // site is silently dropped and tracking would fail with no error.
-      document.cookie =
-        ${JSON.stringify(`${REFERRAL_COOKIE}=`)} + data.referralToken +
-        "; path=/; max-age=" + (60 * 60 * 24 * 90) +
-        "; SameSite=Lax" +
-        (window.location.protocol === "https:" ? "; Secure" : "");
+      document.cookie = ${JSON.stringify(`${REFERRAL_COOKIE}=`)} + data.referralToken + attrs(60 * 60 * 24 * 90);
       seen = readHeld();
+      // A click with no discount clears the last one, so an older
+      // affiliate's code does not ride along with this one's referral.
+      discount = discountFor(data.discount, data.referralToken);
+      confirmed = true;
+      remember(discount);
       run(data.referralToken);
     });
 })();

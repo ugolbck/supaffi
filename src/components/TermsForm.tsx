@@ -41,6 +41,10 @@ export type DiscountField = {
   replaceKeyHref: string;
   /** Who can use a code, as the provider enforces it: "New customers only." */
   rule: string;
+  /** Whether affiliate links apply the discount, and show a banner saying so. */
+  linkDiscount: boolean;
+  banner: boolean;
+  provider: "STRIPE" | "POLAR";
 };
 
 /**
@@ -224,7 +228,9 @@ export function TermsForm({
  * but no longer listed (expired, used up) stays selectable under its id, so
  * opening the form and saving it does not quietly take the discount away.
  */
-function Discount({ coupons, value, replaceKeyHref, rule }: DiscountField) {
+function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount, banner, provider }: DiscountField) {
+  const [picked, setPicked] = useState(value ?? NO_DISCOUNT);
+  const [throughLinks, setThroughLinks] = useState(linkDiscount);
   const label = <Term tip={`What a customer gets with an affiliate's promo code. ${rule}`}>Customer discount</Term>;
 
   if (!coupons.ok) {
@@ -248,18 +254,45 @@ function Discount({ coupons, value, replaceKeyHref, rule }: DiscountField) {
 
   return (
     <Field label={label} htmlFor="program-discount">
-      <Select name="discountRef" items={items} defaultValue={value ?? NO_DISCOUNT}>
-        <SelectTrigger id="program-discount" className="h-9 w-full cursor-pointer">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {Object.entries(items).map(([id, text]) => (
-            <SelectItem key={id} value={id} className="cursor-pointer">
-              {text}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <div className="flex flex-col gap-3">
+        <Select name="discountRef" items={items} value={picked} onValueChange={(next) => setPicked(String(next))}>
+          <SelectTrigger id="program-discount" className="h-9 w-full cursor-pointer">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(items).map(([id, text]) => (
+              <SelectItem key={id} value={id} className="cursor-pointer">
+                {text}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {picked !== NO_DISCOUNT && (
+          <>
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+              <Checkbox
+                name="linkDiscount"
+                checked={throughLinks}
+                onCheckedChange={(checked) => setThroughLinks(checked === true)}
+                className="cursor-pointer"
+              />
+              <Term tip={LINK_TIPS[provider]}>Apply through affiliate links</Term>
+            </label>
+            {throughLinks && (
+              <label className="flex cursor-pointer items-center gap-2.5 pl-6.5 text-sm">
+                <Checkbox name="discountBanner" defaultChecked={banner} className="cursor-pointer" />
+                <Term tip="A bar at the bottom of your site tells the visitor their discount and code.">Show a banner</Term>
+              </label>
+            )}
+          </>
+        )}
+      </div>
     </Field>
   );
 }
+
+const LINK_TIPS: Record<DiscountField["provider"], string> = {
+  STRIPE:
+    "A visitor from an affiliate's link gets the affiliate's code filled in on your Payment Links. Turn on promotion codes on those links in Stripe. Buy buttons and pricing tables cannot take a code, so the banner shows it.",
+  POLAR: "A visitor from an affiliate's link gets the affiliate's code filled in on your Polar checkout links.",
+};

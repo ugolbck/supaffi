@@ -8,6 +8,19 @@ below is not decoration.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- A discount for the referred customer. A program with a discount can apply
+  it through affiliate links: a visitor from an affiliate's link gets that
+  affiliate's code filled in on your Stripe Payment Links and Polar checkout
+  links, and the code is made for an affiliate who has none. An optional
+  banner on your site shows the discount and the code, for buy buttons,
+  pricing tables and anyone who closes the tab. Checkouts built in code read
+  the code from a cookie; the AI prompt on the tracking page says how. Off
+  until you turn it on in a program.
+
 ## 0.11.0
 
 ### Added

@@ -330,6 +330,63 @@ test("a balance below the minimum waits, then is paid with a PayPal file and a r
   await expect(affiliate.getByText("only the owner sees this")).toHaveCount(0);
 });
 
+test("an affiliate link fills in the affiliate's code at checkout", async ({ browser, request }) => {
+  // The owner has links apply the program's discount, with the banner.
+  await owner.goto(`${ADMIN}/dashboard/products/shop/programs`);
+  await owner.getByRole("button", { name: "Edit" }).first().click();
+  const sheet = owner.getByRole("dialog");
+  await sheet.getByText("Apply through affiliate links").click();
+  await sheet.getByText("Show a banner").click();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByRole("dialog")).toHaveCount(0);
+
+  // Alice's code was turned off, so her first visitor gets her a new one, under
+  // a name never used before, made in Stripe from the program's coupon.
+  const buyer = await newPage(browser);
+  await buyer.goto(`${SHOP}/?via=${AFFILIATE.code}`);
+  const banner = buyer.getByRole("region", { name: "Discount" });
+  await expect(banner).toContainText("Alice gave you 20% off for 3 months. Use code ALICE at checkout.");
+  const link = buyer.getByTestId("payment-link");
+  await expect(link).toHaveAttribute("href", /prefilled_promo_code=ALICE(&|$)/);
+  const state = await (await request.get("http://127.0.0.1:12111/_test/state")).json();
+  expect(state.promotionCodes.find((p: { code: string }) => p.code === "ALICE")).toMatchObject({
+    active: true,
+    promotion: { coupon: "coupon_partner" },
+    restrictions: { first_time_transaction: true },
+  });
+
+  // Closed, it stays closed; the code stays on the link on the next page.
+  await banner.getByRole("button", { name: "Close" }).click();
+  await expect(banner).toHaveCount(0);
+  await buyer.goto(SHOP);
+  await expect(buyer.getByTestId("payment-link")).toHaveAttribute("href", /prefilled_promo_code=ALICE(&|$)/);
+  await expect(banner).toHaveCount(0);
+
+  // Paid with both the referral and the code: one commission, Alice's.
+  const href = new URL((await buyer.getByTestId("payment-link").getAttribute("href"))!);
+  const res = await request.post("http://127.0.0.1:12111/_test/checkout", {
+    data: {
+      amount: 9000,
+      email: "discount-buyer@example.com",
+      client_reference_id: href.searchParams.get("client_reference_id"),
+      promotion_code: href.searchParams.get("prefilled_promo_code"),
+      cardFingerprint: "fp_discount_buyer_card",
+    },
+  });
+  expect((await res.json()).deliveries.map((d: { status: number }) => d.status)).toEqual([200]);
+  await owner.goto(`${ADMIN}/dashboard/products/shop/commissions`);
+  await eventually(owner, async () => {
+    const rows = owner.getByRole("row").filter({ has: owner.getByRole("cell", { name: "$27.00" }) });
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(AFFILIATE.name);
+    await expect(rows.getByRole("cell", { name: "Flagged" })).toHaveCount(0);
+  });
+
+  // Alice sees the code made for her.
+  await affiliate.goto(`${PRODUCT_DOMAIN}/affiliates/dashboard`);
+  await expect(affiliate.getByText("ALICE", { exact: true })).toBeVisible();
+});
+
 test("a program imported from Rewardful keeps its links and its history", async ({ browser }) => {
   await owner.goto(`${ADMIN}/dashboard/products/shop/settings`);
   await owner.getByRole("button", { name: "Import" }).click();
@@ -529,3 +586,40 @@ test("a Polar promo code earns for its affiliate with no click", async ({ browse
   expect(state.discounts.find((d: { id: string }) => d.id === made.id).deleted).toBe(true);
 });
 
+test("a Polar checkout link fills in the affiliate's code", async ({ browser, request }) => {
+  await owner.goto(`${ADMIN}/dashboard/products/polar-shop/programs`);
+  await owner.getByRole("button", { name: "Edit" }).first().click();
+  await owner.getByRole("dialog").getByText("Apply through affiliate links").click();
+  await owner.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByRole("dialog")).toHaveCount(0);
+
+  // Bob's code was turned off; his visitor gets him a new one, with no banner.
+  const buyer = await newPage(browser);
+  await buyer.goto("https://polarshop.test/?via=bob");
+  const link = buyer.getByTestId("polar-link");
+  await expect(link).toHaveAttribute("href", /discount_code=BOB(&|$)/);
+  await expect(buyer.getByRole("region", { name: "Discount" })).toHaveCount(0);
+  const state = await (await request.get("http://127.0.0.1:12112/_test/state")).json();
+  expect(state.discounts.find((d: { code: string | null; deleted?: boolean }) => d.code === "BOB" && !d.deleted)).toMatchObject({
+    basis_points: 2000,
+    max_redemptions_per_customer: 1,
+  });
+
+  // Paid with both the reference and the code: one commission, Bob's.
+  const href = new URL((await link.getAttribute("href"))!);
+  const res = await buyer.request.post("http://127.0.0.1:12112/_test/order", {
+    data: {
+      net_amount: 8000,
+      email: "polar-discount-buyer@example.com",
+      reference_id: href.searchParams.get("reference_id"),
+      discount_code: href.searchParams.get("discount_code"),
+    },
+  });
+  expect((await res.json()).deliveries.map((d: { status: number }) => d.status)).toEqual([200]);
+  await owner.goto(`${ADMIN}/dashboard/products/polar-shop/commissions`);
+  await eventually(owner, async () => {
+    const rows = owner.getByRole("row").filter({ has: owner.getByRole("cell", { name: "$24.00" }) });
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("Bob");
+  });
+});
