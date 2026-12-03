@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bot,
   Building2,
   Code2,
   LayoutGrid,
@@ -188,6 +189,18 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter className="gap-1 p-3">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={pathname.startsWith("/dashboard/ai")}
+              className={NAV_ROW}
+              render={<Link href="/dashboard/ai" />}
+            >
+              <Bot className="size-4" />
+              <span>AI connection</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
         {merchants.length > 1 && (
           <SidebarMenu>
             <SidebarMenuItem>

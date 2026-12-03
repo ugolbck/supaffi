@@ -17,6 +17,31 @@ model Owner {
   passwordChangedAt DateTime?
   createdAt         DateTime   @default(now())
   merchants         Merchant[]
+  apiKeys           ApiKey[]
+}
+
+/// A key an AI assistant uses to reach this Owner's data through the MCP
+/// endpoint (/api/mcp). Only its hash is stored: the key is shown once, when
+/// it is made. A key acts as its Owner on every product they have, read only
+/// unless `canWrite`. Revoking deletes the row, so the key stops working on
+/// its next request.
+model ApiKey {
+  id         String    @id @default(cuid())
+  ownerId    String
+  owner      Owner     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name       String
+  keyHash    String    @unique // SHA-256 of the key
+  // The key's first characters, so the Owner can tell keys apart in the list.
+  prefix     String
+  canWrite   Boolean   @default(false)
+  // Set on a key an AI assistant got by signing in (OAuth): the hash of the
+  // code it was issued for, so the same code is never exchanged twice.
+  grantHash  String?   @unique
+  // Written at most once a minute, not on every request.
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([ownerId])
 }
 
 model Merchant {

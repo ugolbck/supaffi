@@ -2,6 +2,7 @@
 
 import { signIn } from "@/lib/auth";
 import { AuthError } from "next-auth";
+import { safeReturnTo } from "@/lib/middlewareLogic";
 
 export async function login(
   _prevState: { error: string },
@@ -11,7 +12,9 @@ export async function login(
     await signIn("credentials", {
       email: formData.get("email"),
       password: formData.get("password"),
-      redirectTo: "/dashboard",
+      // Back to an AI assistant's approval page when that is where the
+      // Owner was sent from, otherwise the dashboard.
+      redirectTo: safeReturnTo(formData.get("next")) ?? "/dashboard",
     });
   } catch (err) {
     if (err instanceof AuthError) {

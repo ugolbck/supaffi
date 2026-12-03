@@ -15,7 +15,7 @@ import { login } from "./actions";
 
 const initialState = { error: "" };
 
-export function LoginForm() {
+export function LoginForm({ next }: { next?: string | null }) {
   const [state, formAction, pending] = useActionState(login, initialState);
   // Held here so a refused login keeps the email: React resets an
   // uncontrolled form after every action.
@@ -29,6 +29,7 @@ export function LoginForm() {
       </CardHeader>
       <CardContent>
         <form action={formAction} className="flex flex-col gap-4">
+          {next && <input type="hidden" name="next" value={next} />}
           {state.error && (
             <p role="alert" className="text-sm text-status-danger">
               {state.error}

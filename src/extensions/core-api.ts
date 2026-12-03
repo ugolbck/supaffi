@@ -1,10 +1,10 @@
-import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { auth, signIn } from "@/lib/auth";
 import { createOwner, looksLikeOwnerEmail, MIN_PASSWORD_LENGTH } from "@/lib/owner";
 import { hashPassword } from "@/lib/password";
 import { listMerchantsForOwner } from "@/lib/merchant";
 import { isMerchantDomain as hostIsMerchantDomain } from "@/lib/merchantDomain";
+import { attributedRevenue as ownerAttributedRevenue } from "@/lib/analytics";
 
 // What a build that extends this app may call. Everything else under src/lib
 // is internal and can change in any release; these keep their signatures
@@ -93,26 +93,5 @@ export async function attributedRevenue(
   ownerId: string,
   range: { from: Date; to: Date }
 ): Promise<{ currency: string; amount: string }[]> {
-  const rows = await db.commission.findMany({
-    where: {
-      merchant: { ownerId },
-      createdAt: { gte: range.from, lt: range.to },
-      livemode: true,
-      status: { notIn: ["VOIDED", "FLAGGED"] },
-      adjustsCommissionId: null,
-      saleAmount: { not: null },
-    },
-    select: { currency: true, saleAmount: true, amount: true, grossAmount: true },
-  });
-  const totals = new Map<string, Prisma.Decimal>();
-  for (const row of rows) {
-    let sale = row.saleAmount!;
-    if (row.grossAmount && row.grossAmount.gt(0) && row.amount.lt(row.grossAmount)) {
-      sale = sale.mul(row.amount).div(row.grossAmount);
-    }
-    totals.set(row.currency, (totals.get(row.currency) ?? new Prisma.Decimal(0)).add(sale));
-  }
-  return [...totals]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([currency, total]) => ({ currency, amount: total.toFixed(2) }));
+  return ownerAttributedRevenue(ownerId, range);
 }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/app/requireOwner";
 import { updateAffiliate } from "@/lib/affiliate";
+import { validCustomRate } from "@/lib/affiliateInput";
 import { createAffiliateResetLink } from "@/lib/affiliatePassword";
 import { addPromoCode, issuePromoCode, turnOffPromoCode, type PromoCodeResult } from "@/lib/promoCode";
 
@@ -44,7 +45,7 @@ export async function setCustomRateAction(
   const raw = String(formData.get("rate") ?? "").trim();
   if (raw === "") return;
   const rate = Number(raw);
-  if (!Number.isFinite(rate) || rate <= 0 || rate > 100) return;
+  if (!validCustomRate(rate)) return;
   await updateAffiliate(ownerId, product.id, affiliateId, { customCommissionRate: rate });
   revalidatePath(`/dashboard/products/${product.slug}/affiliates`);
 }

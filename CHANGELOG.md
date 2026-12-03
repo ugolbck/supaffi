@@ -8,6 +8,21 @@ below is not decoration.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- AI connection: connect Claude, ChatGPT, Cursor or Claude Code to Supaffi
+  over MCP, at your own address (/api/mcp). Claude and ChatGPT sign in and ask
+  you to approve them; Claude Code and Cursor use a key made under AI
+  connection. Keys are read only or read and change, shown once, and
+  revocable. An assistant can read products, programs, affiliates, links,
+  promo codes, commissions with why each is held, payouts due and paid,
+  reports with attributed revenue, top and quiet affiliates. With a read and
+  change key it can create and edit programs, invite affiliates, move them
+  between programs, set their rate, add links and promo codes, and approve,
+  void or confirm flagged commissions. It cannot mark payouts paid.
+
 ## 0.11.0
 
 ### Added

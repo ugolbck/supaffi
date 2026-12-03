@@ -16,6 +16,17 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
+  // Where MCP clients look for the sign-in an AI assistant goes through
+  // (RFC 9728 and RFC 8414). The documents themselves are route handlers
+  // under /api/oauth, since an app folder cannot start with a dot.
+  async rewrites() {
+    return [
+      { source: "/.well-known/oauth-protected-resource", destination: "/api/oauth/protected-resource" },
+      { source: "/.well-known/oauth-protected-resource/:path*", destination: "/api/oauth/protected-resource" },
+      { source: "/.well-known/oauth-authorization-server", destination: "/api/oauth/authorization-server" },
+      { source: "/.well-known/oauth-authorization-server/:path*", destination: "/api/oauth/authorization-server" },
+    ];
+  },
   async headers() {
     return [
       {
