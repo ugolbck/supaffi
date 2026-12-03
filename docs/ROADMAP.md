@@ -22,7 +22,7 @@ Have a request? [Open an issue](https://github.com/ugolbck/supaffi/issues).
 | Feature | What you get |
 | --- | --- |
 | **Payouts** | A minimum payout per program, the reason each commission is on hold, a method, reference and note on every payout, and one file to pay everyone through PayPal or Wise. |
-| **Import from Rewardful, Tolt, FirstPromoter and Affonso** | Upload an export, check the preview, and bring your affiliates, their links and their history. Nobody's link breaks. |
+| **Import from Rewardful, Tolt, FirstPromoter and Affonso** | Paste your old tool's API key, check the preview, and bring your affiliates, their links and their history. Nobody's link breaks. |
 | **Paddle** | Sell through Paddle, another merchant of record. |
 
 ## Planned

@@ -21,8 +21,8 @@ for their top plans.
 
 ### Import from another tool
 Affiliates, their links and their commission history from Rewardful, Tolt,
-FirstPromoter and Affonso: upload an export, preview it, map it to programs,
-import. Moving costs nothing and nobody's link breaks.
+FirstPromoter and Affonso: read through their API with the Owner's key,
+preview it, map it to programs, import. Moving costs nothing and nobody's link breaks.
 
 ### Paddle
 Polar shipped in 0.8.0 behind the provider layer (src/lib/payments/). Paddle
