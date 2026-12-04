@@ -19,6 +19,15 @@
 export const REFERRAL_COOKIE = "__supaffi_referral";
 
 /**
+ * First-party cookie holding the discount an affiliate's link applies, for
+ * programs that apply theirs through links: the code's text and its id at the
+ * provider, as JSON, with the referral token it came with. A checkout the
+ * Merchant builds in code reads the id from here (or `window.supaffi.discount`)
+ * and passes it to the provider.
+ */
+export const DISCOUNT_COOKIE = "__supaffi_discount";
+
+/**
  * Key the token travels under in the Checkout Session's `metadata`.
  *
  * Not `client_reference_id`, which is where most apps already put their own

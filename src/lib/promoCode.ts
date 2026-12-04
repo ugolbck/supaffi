@@ -129,16 +129,22 @@ async function issue(affiliateId: string, rawCode: string): Promise<PromoCodeRes
   });
   if (!created.ok) return created;
 
-  await db.affiliatePromoCode.create({
-    data: {
-      merchantId: affiliate.merchantId,
-      affiliateId,
-      promoCodeRef: created.ref,
-      code: created.code,
-      issued: true,
-      discountLabel,
-    },
-  });
+  try {
+    await db.affiliatePromoCode.create({
+      data: {
+        merchantId: affiliate.merchantId,
+        affiliateId,
+        promoCodeRef: created.ref,
+        code: created.code,
+        issued: true,
+        discountLabel,
+      },
+    });
+  } catch (err) {
+    // Two claims at once get the same code back from the provider (the
+    // idempotency key on Stripe, the adopted copy on Polar); the first stored it.
+    if (!isUniqueConstraintError(err)) throw err;
+  }
   return { ok: true };
 }
 
@@ -203,9 +209,10 @@ export async function listPromoCodes(affiliateId: string): Promise<PromoCodeRow[
  * or, when they have none and their program has a discount, the claim form
  * with a name already filled in. Neither when there is nothing to offer.
  */
+/** `throughLinks` is set when the program fills the code in for visitors from the affiliate's link, with or without the banner. */
 export type PromoCodeOffer =
-  | { kind: "code"; code: string; discountLabel: string | null }
-  | { kind: "claim"; suggested: string; discountLabel: string }
+  | { kind: "code"; code: string; discountLabel: string | null; throughLinks: "links" | "banner" | null }
+  | { kind: "claim"; suggested: string; discountLabel: string; throughLinks: "links" | "banner" | null }
   | null;
 
 export async function promoCodeOffer(affiliateId: string): Promise<PromoCodeOffer> {
@@ -213,21 +220,209 @@ export async function promoCodeOffer(affiliateId: string): Promise<PromoCodeOffe
     where: { id: affiliateId },
     select: {
       merchant: { select: { ownerId: true } },
-      program: { select: { discountRef: true, discountLabel: true } },
+      program: { select: { discountRef: true, discountLabel: true, linkDiscount: true, discountBanner: true } },
       links: { where: { isPrimary: true }, select: { code: true }, take: 1 },
       // An issued code first: it is the one made for this program.
       promoCodes: { where: ACTIVE, select: { code: true, discountLabel: true }, orderBy: [{ issued: "desc" }, { createdAt: "asc" }], take: 1 },
     },
   });
   if (!affiliate) return null;
+  const { discountRef, discountLabel, linkDiscount, discountBanner } = affiliate.program;
+  const throughLinks = discountRef && linkDiscount ? (discountBanner ? "banner" : "links") : null;
   const live = affiliate.promoCodes[0];
-  if (live) return { kind: "code", code: live.code, discountLabel: live.discountLabel };
-  const { discountRef, discountLabel } = affiliate.program;
+  if (live) return { kind: "code", code: live.code, discountLabel: live.discountLabel, throughLinks };
   if (!discountRef || !discountLabel) return null;
-  const candidates = suggestedCodes(affiliate.links[0]?.code ?? "", discountLabel).filter((c) => CODE_PATTERN.test(c));
-  const used = new Set((await usedBefore(affiliate.merchant.ownerId, candidates)).map((c) => c.toUpperCase()));
-  const suggested = candidates.find((c) => !used.has(c)) ?? "";
-  return { kind: "claim", suggested, discountLabel };
+  const suggested = (await freeCodes(affiliate.merchant.ownerId, affiliate.links[0]?.code ?? "", discountLabel))[0] ?? "";
+  return { kind: "claim", suggested, discountLabel, throughLinks };
+}
+
+/** The suggested codes no product of this Owner has used, best first. */
+async function freeCodes(ownerId: string, linkCode: string, discountLabel: string | null): Promise<string[]> {
+  const candidates = suggestedCodes(linkCode, discountLabel).filter((c) => CODE_PATTERN.test(c));
+  const used = new Set((await usedBefore(ownerId, candidates)).map((c) => c.toUpperCase()));
+  return candidates.filter((c) => !used.has(c));
+}
+
+/**
+ * What a visitor from an Affiliate's link gets at checkout, when their
+ * program applies its discount through links: the Affiliate's code, and the
+ * Affiliate's first name for the banner. `ref` is the provider's id for the
+ * code, which a checkout the Merchant builds in code passes instead of the text.
+ */
+export type LinkDiscount = {
+  code: string;
+  ref: string;
+  label: string;
+  name: string | null;
+  banner: boolean;
+  /** Stripe codes Supaffi makes are for a customer's first purchase only; Polar's are once per customer. */
+  newCustomersOnly: boolean;
+};
+
+// A code that could not be made is not asked for again on every click: the
+// provider would be called by every visitor while the key lacks a permission.
+const RETRY_AFTER_MS = 10 * 60 * 1000;
+const MAX_TRACKED_FAILURES = 10_000;
+// Candidates tried on one click before giving up until the next.
+const MAX_CANDIDATES = 3;
+
+const globalForLinkCodes = globalThis as unknown as {
+  supaffiLinkCodeFailures?: Map<string, number>;
+  supaffiLinkCodeInFlight?: Map<string, Promise<void>>;
+};
+const failures = globalForLinkCodes.supaffiLinkCodeFailures ?? new Map<string, number>();
+const inFlight = globalForLinkCodes.supaffiLinkCodeInFlight ?? new Map<string, Promise<void>>();
+if (process.env.NODE_ENV !== "production") {
+  globalForLinkCodes.supaffiLinkCodeFailures = failures;
+  globalForLinkCodes.supaffiLinkCodeInFlight = inFlight;
+}
+
+/** How long a click waits for its code to be made before answering without it. */
+export const LINK_DISCOUNT_WAIT_MS = 2000;
+
+/**
+ * linkDiscountFor for a visitor waiting on it. Undefined when it could not be
+ * told in time (after LINK_DISCOUNT_WAIT_MS, or on any error), which is not
+ * the same as null, no discount: a caller keeps what it held rather than
+ * dropping it. A code still being made carries on and is there next time.
+ */
+export async function linkDiscountWithin(
+  affiliateId: string,
+  waitMs: number = LINK_DISCOUNT_WAIT_MS
+): Promise<LinkDiscount | null | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), waitMs);
+  });
+  const lookup = linkDiscountFor(affiliateId).catch((err) => {
+    logLinkDiscountError(affiliateId, err);
+    return undefined;
+  });
+  try {
+    return await Promise.race([lookup, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function logLinkDiscountError(affiliateId: string, err: unknown): void {
+  console.error(`[track] could not get the link discount for affiliate ${affiliateId}: ${err instanceof Error ? err.message : String(err)}`);
+}
+
+/** For tests: forgets every failed attempt. */
+export function resetLinkCodeFailures(): void {
+  failures.clear();
+}
+
+/**
+ * The discount a click on this Affiliate's link carries, or null when their
+ * program does not apply one through links. An Affiliate who never had an
+ * issued code gets one made under the first free suggested name, once, even
+ * when several visitors arrive at the same moment.
+ */
+export async function linkDiscountFor(affiliateId: string, now: number = Date.now()): Promise<LinkDiscount | null> {
+  return (await resolveLinkDiscount(affiliateId, now, true)) as LinkDiscount | null;
+}
+
+/**
+ * The same, from the database alone: "pending" when the Affiliate's code
+ * still has to be made, which the caller has made after answering.
+ */
+export async function linkDiscountNow(affiliateId: string, now: number = Date.now()): Promise<LinkDiscount | null | "pending"> {
+  return resolveLinkDiscount(affiliateId, now, false);
+}
+
+async function resolveLinkDiscount(affiliateId: string, now: number, make: boolean): Promise<LinkDiscount | null | "pending"> {
+  const affiliate = await db.affiliate.findUnique({
+    where: { id: affiliateId },
+    select: {
+      name: true,
+      merchant: { select: { ownerId: true, paymentProvider: true, paymentKeyEnc: true } },
+      program: { select: { linkDiscount: true, discountBanner: true, discountRef: true, discountLabel: true } },
+      links: { where: { isPrimary: true }, select: { code: true }, take: 1 },
+    },
+  });
+  if (!affiliate) return null;
+  const { linkDiscount, discountBanner, discountRef, discountLabel } = affiliate.program;
+  if (!linkDiscount || !discountRef) return null;
+
+  let code = await liveIssuedCode(affiliateId);
+  if (!code) {
+    // A code the Owner turned off stays off: no new one is made in its place.
+    // The Owner issues another from the affiliate's panel if they want one.
+    if (await db.affiliatePromoCode.count({ where: { affiliateId, issued: true } })) return null;
+    // No key to make one with.
+    if (!affiliate.merchant.paymentKeyEnc) return null;
+    const failedAt = failures.get(affiliateId);
+    if (failedAt !== undefined && now - failedAt < RETRY_AFTER_MS) return null;
+    if (!make) return "pending";
+    let making = inFlight.get(affiliateId);
+    if (!making) {
+      making = makeCode(affiliateId, affiliate.merchant.ownerId, affiliate.links[0]?.code ?? "", discountLabel, now).finally(() =>
+        inFlight.delete(affiliateId)
+      );
+      inFlight.set(affiliateId, making);
+    }
+    await making;
+    code = await liveIssuedCode(affiliateId);
+    if (!code) return null;
+  }
+
+  const label = code.discountLabel ?? discountLabel;
+  if (!label) return null;
+  // The name is for the banner only, so it is not handed out without one.
+  return {
+    code: code.code,
+    ref: code.promoCodeRef,
+    label,
+    name: discountBanner ? firstName(affiliate.name) : null,
+    banner: discountBanner,
+    newCustomersOnly: affiliate.merchant.paymentProvider === "STRIPE",
+  };
+}
+
+function liveIssuedCode(affiliateId: string) {
+  return db.affiliatePromoCode.findFirst({
+    where: { affiliateId, issued: true, ...ACTIVE },
+    select: { code: true, promoCodeRef: true, discountLabel: true },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+async function makeCode(affiliateId: string, ownerId: string, linkCode: string, discountLabel: string | null, now: number) {
+  for (const candidate of (await freeCodes(ownerId, linkCode, discountLabel)).slice(0, MAX_CANDIDATES)) {
+    const made = await issue(affiliateId, candidate);
+    if (made.ok || made.error === "There is already a code") {
+      failures.delete(affiliateId);
+      return;
+    }
+    if (made.error !== "That code is taken") break;
+    // Taken by this affiliate's own code, made at the same moment elsewhere
+    // (a claim, or a click another process answered): that one stands.
+    if (await liveIssuedCode(affiliateId)) {
+      failures.delete(affiliateId);
+      return;
+    }
+    // Otherwise by a code Supaffi never saw: the next name.
+  }
+  failures.delete(affiliateId);
+  failures.set(affiliateId, now);
+  while (failures.size > MAX_TRACKED_FAILURES) {
+    const oldest = failures.keys().next();
+    if (oldest.done) break;
+    failures.delete(oldest.value);
+  }
+}
+
+/**
+ * The first word of the Affiliate's name, as the banner greets with it, when
+ * it reads as a name. Anyone can sign up with any name, and this one is shown
+ * on the Merchant's site, so anything but letters (an apostrophe or a hyphen
+ * inside) is left out and the banner greets no one.
+ */
+function firstName(name: string | null): string | null {
+  const first = name?.trim().split(/\s+/)[0] ?? "";
+  return /^\p{L}(?:[\p{L}\p{M}'’-]{0,18}\p{L})?$/u.test(first) ? first : null;
 }
 
 /**

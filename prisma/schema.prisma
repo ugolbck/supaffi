@@ -145,6 +145,11 @@ model Program {
   // no page has to ask Stripe to say it.
   discountRef              String?                @map("stripeCouponId")
   discountLabel            String?
+  // A visitor from an Affiliate's link gets that Affiliate's code filled in
+  // at checkout, and the code is made for them if they have none. Only with
+  // a discount. `discountBanner` also shows the visitor a bar saying so.
+  linkDiscount             Boolean                @default(false)
+  discountBanner           Boolean                @default(false)
   // The least an affiliate's payable balance in one currency has to reach
   // before it is offered for payment, in that currency's major units. Below
   // it the balance carries over. Null: no minimum.
