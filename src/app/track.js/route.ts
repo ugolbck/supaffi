@@ -36,12 +36,16 @@ const CHECKOUT_LINKS: Record<PaymentProvider, { hosts: string[]; param: string; 
 };
 
 // The banner's look. System fonts and plain colours, so it sits on any site
-// without loading anything.
+// without loading anything. It clears a phone's home indicator, its close
+// button is big enough for a thumb, and it slides in unless the visitor asked
+// for reduced motion.
 const BANNER_CSS = [
-  ".bar{position:relative;display:flex;align-items:center;justify-content:center;margin:0;padding:12px 56px;background:#111;color:#fff;font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center;box-shadow:0 -1px 0 rgba(255,255,255,.08)}",
+  ".bar{position:relative;display:flex;align-items:center;justify-content:center;margin:0;padding:12px 60px calc(12px + env(safe-area-inset-bottom,0px));background:#111;color:#fff;font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center;box-shadow:0 -1px 0 rgba(255,255,255,.08);animation:supaffi-in .2s ease-out}",
+  "@keyframes supaffi-in{from{transform:translateY(100%)}}",
+  "@media (prefers-reduced-motion:reduce){.bar{animation:none}}",
   "p{margin:0}",
   "strong{font-weight:600;letter-spacing:.06em}",
-  "button{position:absolute;top:50%;right:12px;width:32px;height:32px;margin-top:-16px;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;font-family:inherit;font-size:20px;line-height:1;cursor:pointer;opacity:.7}",
+  "button{position:absolute;top:50%;right:10px;width:40px;height:40px;margin-top:-20px;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;font-family:inherit;font-size:20px;line-height:1;cursor:pointer;opacity:.7}",
   "button:hover{opacity:1;background:rgba(255,255,255,.12)}",
   "button:focus-visible{opacity:1;outline:2px solid #fff;outline-offset:1px}",
 ].join("");
@@ -133,12 +137,13 @@ export async function GET(req: NextRequest) {
   // their code on a newer one's checkout. Checked before use, because anything
   // on the page can write this cookie.
   var DISCOUNT = ${JSON.stringify(`${DISCOUNT_COOKIE}=`)};
+  var LATER = {};
   function valid(d) {
     return !!d && typeof d.code === "string" && /^[A-Z0-9]{3,20}$/.test(d.code) &&
       typeof d.ref === "string" && /^[A-Za-z0-9_-]{1,255}$/.test(d.ref) &&
       typeof d.label === "string" && d.label.length > 0 && d.label.length <= 100 &&
       (d.name === null || (typeof d.name === "string" && d.name.length <= 40)) &&
-      typeof d.banner === "boolean";
+      typeof d.banner === "boolean" && typeof d.newCustomersOnly === "boolean";
   }
   // The app only sends a name that reads as one. The same rule here, since
   // the cookie can be written by anything on the site; a name that fails it
@@ -150,7 +155,7 @@ export async function GET(req: NextRequest) {
     return typeof name === "string" && rule.test(name);
   }
   function discountFor(d, t) {
-    return valid(d) ? { code: d.code, ref: d.ref, label: d.label, name: nameOk(d.name) ? d.name : null, banner: d.banner, token: t } : null;
+    return valid(d) ? { code: d.code, ref: d.ref, label: d.label, name: nameOk(d.name) ? d.name : null, banner: d.banner, newCustomersOnly: d.newCustomersOnly, token: t } : null;
   }
   function readDiscount(t) {
     if (!t) return null;
@@ -253,9 +258,14 @@ export async function GET(req: NextRequest) {
       waiting = true;
       return;
     }
+    // Its own shadow root or nothing: without one its styles would reach the
+    // Merchant's page. "all:initial" keeps the page's styles off it in turn,
+    // and the z-index stays under the consent banners that sit at the top of
+    // the range, so it never covers an Accept or Reject button.
+    if (!document.body.attachShadow) return;
     var host = document.createElement("div");
-    host.setAttribute("style", "position:fixed;left:0;right:0;bottom:0;z-index:2147483647");
-    var root = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
+    host.setAttribute("style", "all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2147483000");
+    var root = host.attachShadow({ mode: "open" });
     var style = document.createElement("style");
     style.textContent = ${JSON.stringify(BANNER_CSS)};
     var box = document.createElement("div");
@@ -267,10 +277,10 @@ export async function GET(req: NextRequest) {
     var code = document.createElement("strong");
     code.textContent = d.code;
     text.appendChild(code);
-    text.appendChild(document.createTextNode(" gives you " + d.label + " at checkout."));
+    text.appendChild(document.createTextNode(" gives " + (d.newCustomersOnly ? "new customers " : "you ") + d.label + " at checkout."));
     var close = document.createElement("button");
     close.setAttribute("type", "button");
-    close.setAttribute("aria-label", "Close");
+    close.setAttribute("aria-label", "Dismiss discount");
     close.textContent = "\u00d7";
     close.addEventListener("click", function () {
       try { window.localStorage.setItem(CLOSED, d.code); } catch (e) {}
@@ -302,17 +312,25 @@ export async function GET(req: NextRequest) {
     // The older affiliate's banner goes now, not once the app answers.
     if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
     bar = null;
-    check(t);
+    check(t, 0);
   }
 
   // Asks the app whether the held discount still holds, then shows its banner.
-  function check(asked) {
+  // \`retries\` asks again a moment later while the app cannot tell yet, as
+  // while an affiliate's first code is still being made.
+  function check(asked, retries) {
     return fetch(${discountUrl} + encodeURIComponent(asked))
-      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (res) {
+        if (res.status === 503 && retries > 0) {
+          setTimeout(function () { if (token === asked) check(asked, retries - 1); }, 2500);
+          return LATER;
+        }
+        return res.ok ? res.json() : null;
+      })
       .catch(function () { return null; })
       .then(function (data) {
-        // A newer click in another tab has taken over meanwhile.
-        if (token !== asked) return;
+        // Asked again later, or a newer click in another tab took over.
+        if (data === LATER || token !== asked) return;
         confirmed = true;
         // No answer keeps the held discount; an answer replaces it.
         if (data) {
@@ -364,14 +382,20 @@ export async function GET(req: NextRequest) {
   if (!code) {
     run(token);
     if (confirmed) return;
-    return check(token);
+    return check(token, 0);
   }
 
   fetch(${trackUrl} + encodeURIComponent(code) + (token ? "&token=" + encodeURIComponent(token) : ""))
     .then(function (res) { return res.ok ? res.json() : null; })
     .catch(function () { return null; })
     .then(function (data) {
-      if (!data || !data.referralToken) return run(token);
+      // No new click (throttled, a retired code, offline): the held one stands,
+      // and a discount it holds is checked as on any other page.
+      if (!data || !data.referralToken) {
+        run(token);
+        if (!confirmed && token) check(token, 0);
+        return;
+      }
       window.supaffi = window.supaffi || {};
       window.supaffi.referralToken = data.referralToken;
       document.cookie = ${JSON.stringify(`${REFERRAL_COOKIE}=`)} + data.referralToken + attrs(60 * 60 * 24 * 90);
@@ -382,6 +406,9 @@ export async function GET(req: NextRequest) {
       confirmed = true;
       remember(discount);
       run(data.referralToken);
+      // The affiliate's first code is being made: asked for once it has had
+      // time, and again if it is not there yet.
+      if (data.discountPending) setTimeout(function () { if (token === data.referralToken) check(data.referralToken, 2); }, 2500);
     });
 })();
 `.trim();

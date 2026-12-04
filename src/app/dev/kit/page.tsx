@@ -1018,8 +1018,8 @@ function EOverview({ recurring = true, claim = false }: { recurring?: boolean; c
       terms="30% for 12 months · 60-day cookie · 30-day hold"
       promoCode={
         claim
-          ? { kind: "claim", suggested: "SARAH20", discountLabel: "20% off for 3 months" }
-          : { kind: "code", code: "SARAH20", discountLabel: "20% off for 3 months" }
+          ? { kind: "claim", suggested: "SARAH20", discountLabel: "20% off for 3 months", throughLinks: null }
+          : { kind: "code", code: "SARAH20", discountLabel: "20% off for 3 months", throughLinks: "banner" }
       }
       recent={E_RECENT}
       series={E_SERIES}

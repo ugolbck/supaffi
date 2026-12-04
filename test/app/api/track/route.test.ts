@@ -11,7 +11,16 @@
 // (src/app/api/track/route.ts). A regression there would silently attribute
 // one Merchant's clicks to another and clicks become commissions, so this is
 // the one guard on this endpoint that must not merge untested.
-import { describe, it, expect, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
+
+// Work the route leaves for after its answer, kept here rather than run: a
+// test has no request scope for Next to run it in.
+const later = vi.hoisted(() => [] as (() => unknown)[]);
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (fn: () => unknown) => later.push(fn),
+}));
+
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { GET } from "@/app/api/track/route";
@@ -239,8 +248,21 @@ describe.skipIf(!hasDatabase)("GET /api/track", () => {
 
       expect(body).toEqual({
         referralToken: expect.any(String),
-        discount: { code: "SARAH20", ref: "promo_123", label: "20% off for 3 months", name: "Sarah", banner: true },
+        discount: { code: "SARAH20", ref: "promo_123", label: "20% off for 3 months", name: "Sarah", banner: true, newCustomersOnly: true },
       });
+      expect(later).toHaveLength(0);
+    });
+
+    it("answers at once while the affiliate's first code is made after the answer", async () => {
+      const a = await withDiscount("a");
+      await db.merchant.update({ where: { id: a.merchant.id }, data: { paymentKeyEnc: "x" } });
+      later.length = 0;
+
+      const body = await (await GET(requestFor(a.merchant.domain, a.link.code))).json();
+
+      expect(body).toEqual({ referralToken: expect.any(String), discountPending: true });
+      expect(later).toHaveLength(1);
+      expect(await db.click.count()).toBe(1);
     });
 
     it("hands it back on a reload too", async () => {

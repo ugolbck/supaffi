@@ -209,9 +209,10 @@ export async function listPromoCodes(affiliateId: string): Promise<PromoCodeRow[
  * or, when they have none and their program has a discount, the claim form
  * with a name already filled in. Neither when there is nothing to offer.
  */
+/** `throughLinks` is set when the program fills the code in for visitors from the affiliate's link, with or without the banner. */
 export type PromoCodeOffer =
-  | { kind: "code"; code: string; discountLabel: string | null }
-  | { kind: "claim"; suggested: string; discountLabel: string }
+  | { kind: "code"; code: string; discountLabel: string | null; throughLinks: "links" | "banner" | null }
+  | { kind: "claim"; suggested: string; discountLabel: string; throughLinks: "links" | "banner" | null }
   | null;
 
 export async function promoCodeOffer(affiliateId: string): Promise<PromoCodeOffer> {
@@ -219,19 +220,20 @@ export async function promoCodeOffer(affiliateId: string): Promise<PromoCodeOffe
     where: { id: affiliateId },
     select: {
       merchant: { select: { ownerId: true } },
-      program: { select: { discountRef: true, discountLabel: true } },
+      program: { select: { discountRef: true, discountLabel: true, linkDiscount: true, discountBanner: true } },
       links: { where: { isPrimary: true }, select: { code: true }, take: 1 },
       // An issued code first: it is the one made for this program.
       promoCodes: { where: ACTIVE, select: { code: true, discountLabel: true }, orderBy: [{ issued: "desc" }, { createdAt: "asc" }], take: 1 },
     },
   });
   if (!affiliate) return null;
+  const { discountRef, discountLabel, linkDiscount, discountBanner } = affiliate.program;
+  const throughLinks = discountRef && linkDiscount ? (discountBanner ? "banner" : "links") : null;
   const live = affiliate.promoCodes[0];
-  if (live) return { kind: "code", code: live.code, discountLabel: live.discountLabel };
-  const { discountRef, discountLabel } = affiliate.program;
+  if (live) return { kind: "code", code: live.code, discountLabel: live.discountLabel, throughLinks };
   if (!discountRef || !discountLabel) return null;
   const suggested = (await freeCodes(affiliate.merchant.ownerId, affiliate.links[0]?.code ?? "", discountLabel))[0] ?? "";
-  return { kind: "claim", suggested, discountLabel };
+  return { kind: "claim", suggested, discountLabel, throughLinks };
 }
 
 /** The suggested codes no product of this Owner has used, best first. */
@@ -247,7 +249,15 @@ async function freeCodes(ownerId: string, linkCode: string, discountLabel: strin
  * Affiliate's first name for the banner. `ref` is the provider's id for the
  * code, which a checkout the Merchant builds in code passes instead of the text.
  */
-export type LinkDiscount = { code: string; ref: string; label: string; name: string | null; banner: boolean };
+export type LinkDiscount = {
+  code: string;
+  ref: string;
+  label: string;
+  name: string | null;
+  banner: boolean;
+  /** Stripe codes Supaffi makes are for a customer's first purchase only; Polar's are once per customer. */
+  newCustomersOnly: boolean;
+};
 
 // A code that could not be made is not asked for again on every click: the
 // provider would be called by every visitor while the key lacks a permission.
@@ -271,24 +281,32 @@ if (process.env.NODE_ENV !== "production") {
 export const LINK_DISCOUNT_WAIT_MS = 2000;
 
 /**
- * linkDiscountFor for a visitor waiting on it: null after
- * LINK_DISCOUNT_WAIT_MS, or on any error. A code still being made carries on
- * and is there for the next click.
+ * linkDiscountFor for a visitor waiting on it. Undefined when it could not be
+ * told in time (after LINK_DISCOUNT_WAIT_MS, or on any error), which is not
+ * the same as null, no discount: a caller keeps what it held rather than
+ * dropping it. A code still being made carries on and is there next time.
  */
-export async function linkDiscountWithin(affiliateId: string, waitMs: number = LINK_DISCOUNT_WAIT_MS): Promise<LinkDiscount | null> {
+export async function linkDiscountWithin(
+  affiliateId: string,
+  waitMs: number = LINK_DISCOUNT_WAIT_MS
+): Promise<LinkDiscount | null | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), waitMs);
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), waitMs);
   });
   const lookup = linkDiscountFor(affiliateId).catch((err) => {
-    console.error(`[track] could not get the link discount for affiliate ${affiliateId}: ${err instanceof Error ? err.message : String(err)}`);
-    return null;
+    logLinkDiscountError(affiliateId, err);
+    return undefined;
   });
   try {
     return await Promise.race([lookup, late]);
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function logLinkDiscountError(affiliateId: string, err: unknown): void {
+  console.error(`[track] could not get the link discount for affiliate ${affiliateId}: ${err instanceof Error ? err.message : String(err)}`);
 }
 
 /** For tests: forgets every failed attempt. */
@@ -298,16 +316,28 @@ export function resetLinkCodeFailures(): void {
 
 /**
  * The discount a click on this Affiliate's link carries, or null when their
- * program does not apply one through links. An Affiliate with no live code of
- * their own gets one made under the first free suggested name, once, even
+ * program does not apply one through links. An Affiliate who never had an
+ * issued code gets one made under the first free suggested name, once, even
  * when several visitors arrive at the same moment.
  */
 export async function linkDiscountFor(affiliateId: string, now: number = Date.now()): Promise<LinkDiscount | null> {
+  return (await resolveLinkDiscount(affiliateId, now, true)) as LinkDiscount | null;
+}
+
+/**
+ * The same, from the database alone: "pending" when the Affiliate's code
+ * still has to be made, which the caller has made after answering.
+ */
+export async function linkDiscountNow(affiliateId: string, now: number = Date.now()): Promise<LinkDiscount | null | "pending"> {
+  return resolveLinkDiscount(affiliateId, now, false);
+}
+
+async function resolveLinkDiscount(affiliateId: string, now: number, make: boolean): Promise<LinkDiscount | null | "pending"> {
   const affiliate = await db.affiliate.findUnique({
     where: { id: affiliateId },
     select: {
       name: true,
-      merchant: { select: { ownerId: true } },
+      merchant: { select: { ownerId: true, paymentProvider: true, paymentKeyEnc: true } },
       program: { select: { linkDiscount: true, discountBanner: true, discountRef: true, discountLabel: true } },
       links: { where: { isPrimary: true }, select: { code: true }, take: 1 },
     },
@@ -321,8 +351,11 @@ export async function linkDiscountFor(affiliateId: string, now: number = Date.no
     // A code the Owner turned off stays off: no new one is made in its place.
     // The Owner issues another from the affiliate's panel if they want one.
     if (await db.affiliatePromoCode.count({ where: { affiliateId, issued: true } })) return null;
+    // No key to make one with.
+    if (!affiliate.merchant.paymentKeyEnc) return null;
     const failedAt = failures.get(affiliateId);
     if (failedAt !== undefined && now - failedAt < RETRY_AFTER_MS) return null;
+    if (!make) return "pending";
     let making = inFlight.get(affiliateId);
     if (!making) {
       making = makeCode(affiliateId, affiliate.merchant.ownerId, affiliate.links[0]?.code ?? "", discountLabel, now).finally(() =>
@@ -338,7 +371,14 @@ export async function linkDiscountFor(affiliateId: string, now: number = Date.no
   const label = code.discountLabel ?? discountLabel;
   if (!label) return null;
   // The name is for the banner only, so it is not handed out without one.
-  return { code: code.code, ref: code.promoCodeRef, label, name: discountBanner ? firstName(affiliate.name) : null, banner: discountBanner };
+  return {
+    code: code.code,
+    ref: code.promoCodeRef,
+    label,
+    name: discountBanner ? firstName(affiliate.name) : null,
+    banner: discountBanner,
+    newCustomersOnly: affiliate.merchant.paymentProvider === "STRIPE",
+  };
 }
 
 function liveIssuedCode(affiliateId: string) {

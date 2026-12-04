@@ -10,6 +10,8 @@
 // In memory, not in the database and not in Redis (ADR 0005, ADR 0007), same
 // as loginThrottle. A restart clears it.
 
+import { takeFromEach, windowLimit } from "@/lib/rateLimit";
+
 const ADDRESS_WINDOW_MS = 10 * 60 * 1000;
 const MAX_NEW_CLICKS_PER_ADDRESS = 30;
 
@@ -61,7 +63,17 @@ export function rememberClick(address: string, now: number = Date.now()): void {
   }
 }
 
+// /api/track/discount, asked once per page by a visitor holding a discount
+// and once or twice shortly after a new click, so a looser budget of its own.
+const discountChecks = windowLimit({ name: "track-discount", windowMs: ADDRESS_WINDOW_MS, max: 120, maxTracked: MAX_TRACKED });
+
+/** Counts a discount check against its address, or answers false when it is over. */
+export function takeDiscountCheck(address: string, now: number = Date.now()): boolean {
+  return takeFromEach([[discountChecks, address]], now);
+}
+
 /** Test seam. Never called by application code. */
 export function resetTrackThrottle(): void {
   addresses.clear();
+  discountChecks.reset();
 }

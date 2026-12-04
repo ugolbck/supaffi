@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, Clock, Pencil, TicketPercent, Users } from "lucide-react";
+import { CalendarDays, Clock, Link2, Pencil, TicketPercent, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 
@@ -20,6 +20,7 @@ export function ProgramCard({
   holdingDays,
   affiliateCount,
   discount,
+  throughLinks = null,
   signupLink,
   unlinked,
   editHref,
@@ -33,6 +34,8 @@ export function ProgramCard({
   affiliateCount: number;
   /** What a customer gets with an affiliate's code, "20% off for 3 months". Null: no codes. */
   discount?: string | null;
+  /** Whether the discount is applied through affiliate links, and with the banner. */
+  throughLinks?: "links" | "banner" | null;
   /** Null when the program's signup is closed. */
   signupLink: string | null;
   /** Shown in place of the link when signup is open but there is no address for it. */
@@ -67,6 +70,12 @@ export function ProgramCard({
             <span className="flex min-w-0 items-center gap-2">
               <TicketPercent className="size-4 shrink-0" />
               <span className="truncate">{discount}</span>
+            </span>
+          )}
+          {discount && throughLinks && (
+            <span className="flex shrink-0 items-center gap-2">
+              <Link2 className="size-4" />
+              {throughLinks === "banner" ? "Links and banner" : "Links"}
             </span>
           )}
         </span>

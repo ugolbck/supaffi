@@ -231,7 +231,7 @@ export function TermsForm({
 function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount, banner, provider }: DiscountField) {
   const [picked, setPicked] = useState(value ?? NO_DISCOUNT);
   const [throughLinks, setThroughLinks] = useState(linkDiscount);
-  const label = <Term tip={`What a customer gets with an affiliate's promo code. ${rule}`}>Customer discount</Term>;
+  const label = <Term tip={`What a customer gets with an affiliate's promo code or link. ${rule}`}>Customer discount</Term>;
 
   if (!coupons.ok) {
     return (
@@ -281,7 +281,7 @@ function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount, banner, 
             {throughLinks && (
               <label className="flex cursor-pointer items-center gap-2.5 pl-6.5 text-sm">
                 <Checkbox name="discountBanner" defaultChecked={banner} className="cursor-pointer" />
-                <Term tip="A bar at the bottom of your site tells the visitor their discount and code.">Show a banner</Term>
+                <Term tip={bannerTip(provider, coupons.coupons.find((c) => c.id === picked)?.label ?? null)}>Show a banner</Term>
               </label>
             )}
           </>
@@ -291,8 +291,14 @@ function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount, banner, 
   );
 }
 
+/** What the visitor reads, with the picked discount, so the owner sees the bar before turning it on. */
+function bannerTip(provider: DiscountField["provider"], label: string | null): string {
+  const who = provider === "STRIPE" ? "new customers" : "you";
+  return `A bar at the bottom of your site: "Sam's code SAM20 gives ${who} ${label ?? "the discount"} at checkout." With the affiliate's first name and code.`;
+}
+
 const LINK_TIPS: Record<DiscountField["provider"], string> = {
   STRIPE:
-    "Fills in the affiliate's code on your Payment Links. Each Payment Link needs promotion codes turned on in Stripe. Buy buttons and pricing tables cannot take a code, so the banner shows it.",
+    "Fills in the affiliate's code on your Payment Links. Each Payment Link needs promotion codes turned on in Stripe. Buy buttons and pricing tables cannot take a code; turn on the banner so their customers can type it.",
   POLAR: "Fills in the affiliate's code on your Polar checkout links.",
 };

@@ -165,3 +165,9 @@ outside or from Dependabot. No scheduled runs.
 - An affiliate whose code cannot be made when their link is clicked (a key
   without the permission, the provider down) is not asked about again for ten
   minutes, per process; their visitors get no discount meanwhile.
+- The discount bar is in English whatever the language of the site, and covers
+  the bottom of the page (a footer link, a sticky button, a chat bubble) until
+  the visitor closes it.
+- A code whose coupon was deleted, expired or used up at the provider is still
+  filled in and shown until the owner turns it off; Supaffi does not ask the
+  provider on each click.

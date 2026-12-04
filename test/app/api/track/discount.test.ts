@@ -3,11 +3,12 @@
 //
 // Destructive: clears Click / AffiliatePromoCode / AffiliateLink / Affiliate /
 // Program / Merchant / Owner. Runs against the scratch DATABASE_URL.
-import { describe, it, expect, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { GET } from "@/app/api/track/discount/route";
 import { resetLinkCodeFailures } from "@/lib/promoCode";
+import { resetTrackThrottle } from "@/lib/trackThrottle";
 
 async function clear() {
   await db.click.deleteMany();
@@ -59,12 +60,13 @@ async function seed(tag: string) {
   return { merchant, program, affiliate, click };
 }
 
-const ask = (host: string, token: string) =>
-  GET(new NextRequest(`http://${host}/api/track/discount?token=${token}`, { headers: { host } }));
+const ask = (host: string, token: string, from?: string) =>
+  GET(new NextRequest(`http://${host}/api/track/discount?token=${token}`, { headers: { host, ...(from ? { "x-forwarded-for": from } : {}) } }));
 
 describe("GET /api/track/discount", () => {
   beforeEach(async () => {
     resetLinkCodeFailures();
+    resetTrackThrottle();
     await clear();
   });
   afterAll(async () => {
@@ -81,8 +83,30 @@ describe("GET /api/track/discount", () => {
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(await res.json()).toEqual({
       // No banner on this program, so no name either.
-      discount: { code: "SARAH20", ref: "promo_a", label: "20% off for 3 months", name: null, banner: false },
+      discount: { code: "SARAH20", ref: "promo_a", label: "20% off for 3 months", name: null, banner: false, newCustomersOnly: true },
     });
+  });
+
+  it("answers 503 when it cannot tell, so the script keeps what it held", async () => {
+    const a = await seed("a");
+    const { referralToken } = await a.click();
+    const spy = vi.spyOn(db.affiliate, "findUnique").mockRejectedValueOnce(new Error("database gone"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await ask(a.merchant.domain!, referralToken);
+
+    expect(res.status).toBe(503);
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    spy.mockRestore();
+    log.mockRestore();
+  });
+
+  it("limits how often one visitor asks", async () => {
+    const a = await seed("a");
+    const { referralToken } = await a.click();
+    for (let i = 0; i < 120; i++) expect((await ask(a.merchant.domain!, referralToken, "203.0.113.7")).status).toBe(200);
+    expect((await ask(a.merchant.domain!, referralToken, "203.0.113.7")).status).toBe(429);
+    expect((await ask(a.merchant.domain!, referralToken, "203.0.113.8")).status).toBe(200);
   });
 
   it("answers nothing once the program stops applying it, or the code is turned off", async () => {
@@ -90,7 +114,7 @@ describe("GET /api/track/discount", () => {
     const { referralToken } = await a.click();
 
     await db.affiliatePromoCode.updateMany({ data: { disabledAt: new Date() } });
-    // No key to make a new one with.
+    // A code the owner turned off is not replaced.
     expect(await (await ask(a.merchant.domain!, referralToken)).json()).toEqual({});
 
     await db.affiliatePromoCode.updateMany({ data: { disabledAt: null } });

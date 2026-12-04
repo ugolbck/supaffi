@@ -27,6 +27,7 @@ import {
   listPromoCodesWithStats,
   linkDiscountFor,
   linkDiscountWithin,
+  linkDiscountNow,
   promoCodeOffer,
   resetLinkCodeFailures,
   turnOffPromoCode,
@@ -346,12 +347,12 @@ describe("promo codes", () => {
         discountLabel: "20% off for 3 months",
         disabledAt: null,
       });
-      expect(await promoCodeOffer(aliceId)).toEqual({ kind: "code", code: "ALICE20", discountLabel: "20% off for 3 months" });
+      expect(await promoCodeOffer(aliceId)).toEqual({ kind: "code", code: "ALICE20", discountLabel: "20% off for 3 months", throughLinks: null });
     });
 
     it("offers a claim, named after the affiliate's link, until there is a code", async () => {
       const offer = await promoCodeOffer(aliceId);
-      expect(offer).toEqual({ kind: "claim", suggested: expect.stringMatching(/^ALICE[A-Z0-9]+20$/), discountLabel: "20% off for 3 months" });
+      expect(offer).toEqual({ kind: "claim", suggested: expect.stringMatching(/^ALICE[A-Z0-9]+20$/), discountLabel: "20% off for 3 months", throughLinks: null });
     });
 
     it("offers nothing when the program has no discount", async () => {
@@ -483,6 +484,8 @@ describe("promo codes", () => {
           label: "20% off for 3 months",
           name: "Alice",
           banner: true,
+          // Stripe codes Supaffi makes are for a first purchase only.
+          newCustomersOnly: true,
         });
         expect(stripeStub.promotionCodes.list).not.toHaveBeenCalled();
         expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
@@ -513,15 +516,32 @@ describe("promo codes", () => {
         expect(await linkDiscountFor(aliceId)).toMatchObject({ code: "ALICE20", label: "20% off for 3 months" });
       });
 
+      it("says from the database alone whether a code is there, still to be made, or not to be had", async () => {
+        expect(await linkDiscountNow(aliceId)).toBe("pending");
+        expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
+        await claimPromoCode(aliceId, "ALICE20");
+        expect(await linkDiscountNow(aliceId)).toMatchObject({ code: "ALICE20" });
+        const code = await db.affiliatePromoCode.findFirstOrThrow();
+        await turnOffPromoCode(ownerId, merchantId, aliceId, code.id);
+        expect(await linkDiscountNow(aliceId)).toBeNull();
+      });
+
+      it("tells the affiliate their code goes on their links, and with the banner", async () => {
+        await claimPromoCode(aliceId, "ALICE20");
+        expect(await promoCodeOffer(aliceId)).toMatchObject({ throughLinks: "links" });
+        await applyThroughLinks({ discountBanner: true });
+        expect(await promoCodeOffer(aliceId)).toMatchObject({ throughLinks: "banner" });
+      });
+
       it("makes a code under the suggested name for an affiliate who has none", async () => {
         const name = await suggested();
 
         const discount = await linkDiscountFor(aliceId);
 
-        expect(discount).toEqual({ code: name, ref: `promo_${name}`, label: "20% off for 3 months", name: null, banner: false });
+        expect(discount).toEqual({ code: name, ref: `promo_${name}`, label: "20% off for 3 months", name: null, banner: false, newCustomersOnly: true });
         expect(stripeStub.promotionCodes.create).toHaveBeenCalledTimes(1);
         expect(await db.affiliatePromoCode.findFirstOrThrow()).toMatchObject({ affiliateId: aliceId, code: name, issued: true });
-        expect(await promoCodeOffer(aliceId)).toEqual({ kind: "code", code: name, discountLabel: "20% off for 3 months" });
+        expect(await promoCodeOffer(aliceId)).toEqual({ kind: "code", code: name, discountLabel: "20% off for 3 months", throughLinks: "links" });
       });
 
       it("makes an issued code even when the affiliate has a linked one, which may be another deal", async () => {
@@ -645,7 +665,8 @@ describe("promo codes", () => {
           () => new Promise((resolve) => (release = () => resolve({ data: [] })))
         );
 
-        expect(await linkDiscountWithin(aliceId, 50)).toBeNull();
+        // Could not tell in time, which is not the same as no discount.
+        expect(await linkDiscountWithin(aliceId, 50)).toBeUndefined();
         release();
         await expect.poll(() => db.affiliatePromoCode.count({ where: { affiliateId: aliceId } })).toBe(1);
         expect(await linkDiscountWithin(aliceId, 50)).not.toBeNull();
@@ -655,7 +676,7 @@ describe("promo codes", () => {
         const spy = vi.spyOn(db.affiliate, "findUnique").mockRejectedValueOnce(new Error("database gone"));
         const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
-        expect(await linkDiscountWithin(aliceId)).toBeNull();
+        expect(await linkDiscountWithin(aliceId)).toBeUndefined();
         expect(log).toHaveBeenCalledWith(expect.stringContaining("database gone"));
         spy.mockRestore();
         log.mockRestore();

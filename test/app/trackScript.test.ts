@@ -150,14 +150,17 @@ async function runOn(
     build?: (body: FakeEl) => void;
     /** What /api/track answers. */
     answer?: object;
-    /** What /api/track/discount answers; unreachable when left out. */
-    check?: object;
+    /** What /api/track/discount answers; unreachable when left out. A function answers each call in turn. */
+    check?: object | (() => { status: number; body?: object });
+    /** /api/track's status when it does not answer with a click. */
+    trackStatus?: number;
     /** Makes document.createElement throw, as a page wrapping it badly might. */
     breakCreateElement?: boolean;
     storage?: Map<string, string>;
   } = {},
 ) {
   observers = [];
+  const timers: { fn: () => void; ms: number }[] = [];
   rootEl = new FakeEl("html");
   const body = rootEl.appendChild(new FakeEl("body"));
   opts.build?.(body);
@@ -200,6 +203,7 @@ async function runOn(
     document,
     URL,
     URLSearchParams,
+    setTimeout: (fn: () => void, ms: number) => timers.push({ fn, ms }),
     MutationObserver: class {
       constructor(cb: (records: Array<{ addedNodes: FakeEl[] }>) => void) {
         observers.push(cb);
@@ -208,9 +212,16 @@ async function runOn(
     },
     fetch: async (url: string) => {
       asked.push(url);
-      if (!url.includes("/api/track/discount")) return { ok: true, json: async () => opts.answer ?? { referralToken: "fresh_token" } };
+      if (!url.includes("/api/track/discount")) {
+        if (opts.trackStatus) return { ok: false, status: opts.trackStatus, json: async () => null };
+        return { ok: true, status: 200, json: async () => opts.answer ?? { referralToken: "fresh_token" } };
+      }
       if (!opts.check) throw new Error("offline");
-      return { ok: true, json: async () => opts.check };
+      if (typeof opts.check === "function") {
+        const reply = opts.check();
+        return { ok: reply.status === 200, status: reply.status, json: async () => reply.body };
+      }
+      return { ok: true, status: 200, json: async () => opts.check };
     },
   };
   const window: Record<string, unknown> = {
@@ -238,6 +249,12 @@ async function runOn(
       load(cookie);
       fire("visibilitychange", rootEl);
     },
+    /** Runs what the script set a timer for, as if that time had passed. */
+    tick: async () => {
+      for (const timer of timers.splice(0)) timer.fn();
+      await new Promise((r) => setTimeout(r, 0));
+    },
+    timers,
     // The cookie changes between page load and a click, with no event between.
     setCookie: (cookie: string) => {
       load(cookie);
@@ -581,7 +598,7 @@ describe.skipIf(!hasDatabase)("track.js", () => {
   });
 
   describe("with a discount applied through links", () => {
-    const DISCOUNT = { code: "SARAH20", ref: "promo_123", label: "20% off for 3 months", name: "Sarah", banner: true };
+    const DISCOUNT = { code: "SARAH20", ref: "promo_123", label: "20% off for 3 months", name: "Sarah", banner: true, newCustomersOnly: false };
     const answer = (discount: object | null = DISCOUNT) => ({ referralToken: "fresh_token", ...(discount ? { discount } : {}) });
     const held = (token: string, discount: object = DISCOUNT) =>
       `${REFERRAL_COOKIE}=${token}; ${DISCOUNT_COOKIE}=${encodeURIComponent(JSON.stringify({ ...discount, token }))}`;
@@ -761,6 +778,55 @@ describe.skipIf(!hasDatabase)("track.js", () => {
       expect(bar(body)!.text).toContain("Sarah\u2019s code SARAH30 gives you 30% off forever at checkout.");
     });
 
+    it("says new customers when the code is for a first purchase only", async () => {
+      const { body } = await runOn(await script(), { search: "?via=sarah", answer: answer({ ...DISCOUNT, newCustomersOnly: true }) });
+      expect(bar(body)!.text).toContain("Sarah\u2019s code SARAH20 gives new customers 20% off for 3 months at checkout.");
+    });
+
+    it("tags the links at once while the affiliate's first code is made, then fills it in", async () => {
+      const link = stripeLink();
+      const replies = [{ status: 503 }, { status: 200, body: { discount: DISCOUNT } }];
+      const { body, asked, tick } = await runOn(await script(), {
+        search: "?via=sarah",
+        answer: { referralToken: "fresh_token", discountPending: true },
+        check: () => replies.shift()!,
+        build: (b) => b.appendChild(link),
+      });
+      // The referral is on the link before any code exists.
+      expect(new URL(link.href).searchParams.get("client_reference_id")).toBe(`${REF}fresh_token`);
+      expect(promo(link)).toBeNull();
+      expect(asked.filter((u) => u.includes("/api/track/discount"))).toEqual([]);
+
+      await tick();
+      // Not made yet: asked again a moment later.
+      expect(promo(link)).toBeNull();
+      await tick();
+      expect(asked.filter((u) => u.includes("/api/track/discount"))).toHaveLength(2);
+      expect(promo(link)).toBe("SARAH20");
+      expect(bar(body)!.text).toContain("SARAH20");
+    });
+
+    it("checks a held code when a new click cannot be recorded", async () => {
+      const link = stripeLink();
+      const { body, asked } = await runOn(await script(), {
+        search: "?via=someone",
+        trackStatus: 429,
+        cookie: held("held_token"),
+        check: { discount: DISCOUNT },
+        build: (b) => b.appendChild(link),
+      });
+      expect(asked).toContain("https://affiliates.acme.test/api/track/discount?token=held_token");
+      expect(promo(link)).toBe("SARAH20");
+      expect(bar(body)).not.toBeNull();
+    });
+
+    it("keeps the held code when the app cannot tell yet", async () => {
+      const link = stripeLink();
+      const { body } = await runOn(await script(), { cookie: held("held_token"), check: () => ({ status: 503 }), build: (b) => b.appendChild(link) });
+      expect(promo(link)).toBe("SARAH20");
+      expect(bar(body)).not.toBeNull();
+    });
+
     it("keeps the held code when the app cannot be reached", async () => {
       const link = stripeLink();
       const { body } = await runOn(await script(), { cookie: held("held_token"), build: (b) => b.appendChild(link) });
@@ -785,7 +851,7 @@ describe.skipIf(!hasDatabase)("track.js", () => {
       const code = await script();
       const { body } = await runOn(code, { search: "?via=sarah", answer: answer(), storage });
       const close = bar(body)!.shadow!.children[1].children[1];
-      expect(close.getAttribute("aria-label")).toBe("Close");
+      expect(close.getAttribute("aria-label")).toBe("Dismiss discount");
       close.listeners.find((l) => l.type === "click")!.fn();
       expect(bar(body)).toBeNull();
 
