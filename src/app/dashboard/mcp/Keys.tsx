@@ -28,7 +28,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState } from "@/components/dashboard/EmptyState";
 import { CodeBlock, CopyField } from "@/components/onboarding/CodeBlock";
 import { formatDate } from "@/lib/format";
-import { createKeyAction, revokeKeyAction } from "./aiActions";
+import { createKeyAction, revokeKeyAction } from "./keyActions";
 import { claudeCodeCommand, cursorConfig } from "./snippets";
 
 const ACCESS = { read: "Read only", write: "Read and change" };

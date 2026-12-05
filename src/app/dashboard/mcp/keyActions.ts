@@ -12,12 +12,12 @@ export async function createKeyAction(input: {
   const ownerId = await requireOwner();
   const made = await createApiKey(ownerId, { name: String(input.name ?? ""), canWrite: input.canWrite === true });
   if ("error" in made) return made;
-  revalidatePath("/dashboard/ai");
+  revalidatePath("/dashboard/mcp");
   return { key: made.key };
 }
 
 export async function revokeKeyAction(keyId: string): Promise<void> {
   const ownerId = await requireOwner();
   await revokeApiKey(ownerId, String(keyId));
-  revalidatePath("/dashboard/ai");
+  revalidatePath("/dashboard/mcp");
 }

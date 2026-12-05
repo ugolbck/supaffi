@@ -36,7 +36,7 @@ export function resolveLoginRedirect(pathname: string, role: SessionRole): strin
 // The approval page an AI assistant sends the Owner to. The one page a
 // logged out Owner is brought back to after logging in, since the assistant
 // cannot send them there again by itself.
-export const AUTHORIZE_PATH = "/dashboard/ai/authorize";
+export const AUTHORIZE_PATH = "/dashboard/mcp/authorize";
 
 /** The login redirect, carrying the approval page to come back to. */
 export function withReturnTo(loginPath: string, pathname: string, search: string): string {

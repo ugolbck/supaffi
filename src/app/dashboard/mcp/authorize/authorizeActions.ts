@@ -14,7 +14,7 @@ import { originFor } from "@/lib/url";
 export async function answerAction(params: Record<string, string>, formData: FormData): Promise<void> {
   const ownerId = await requireOwner();
   const checked = checkAuthorizeRequest(params);
-  if ("fatal" in checked) redirect("/dashboard/ai");
+  if ("fatal" in checked) redirect("/dashboard/mcp");
   if ("error" in checked) redirect(redirectWith(checked.redirectUri, { error: checked.error, state: checked.state }));
 
   const { request } = checked;

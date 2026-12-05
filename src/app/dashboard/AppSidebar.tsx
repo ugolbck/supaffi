@@ -192,12 +192,12 @@ export function AppSidebar({
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              isActive={pathname.startsWith("/dashboard/ai")}
+              isActive={pathname.startsWith("/dashboard/mcp")}
               className={NAV_ROW}
-              render={<Link href="/dashboard/ai" />}
+              render={<Link href="/dashboard/mcp" />}
             >
               <Bot className="size-4" />
-              <span>AI connection</span>
+              <span>MCP server</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

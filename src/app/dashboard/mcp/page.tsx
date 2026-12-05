@@ -11,16 +11,16 @@ import { SetupTabs } from "./SetupTabs";
  * Where an Owner connects an AI assistant to their account: the MCP address,
  * how each assistant takes it, and the keys that let one in.
  */
-export default async function AiConnectionPage() {
+export default async function McpServerPage() {
   const ownerId = await requireOwner();
   const keys = await listApiKeys(ownerId);
   const url = `${originFor((await requestHost()) ?? "localhost")}/api/mcp`;
 
   return (
     <Page>
-      <PageTitle title="AI connection" />
+      <PageTitle title="MCP server" />
 
-      <Section title="Connection URL">
+      <Section title="Server URL">
         <CopyField value={url} />
       </Section>
 

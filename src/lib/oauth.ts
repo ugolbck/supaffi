@@ -198,7 +198,7 @@ export function protectedResourceMetadata(origin: string) {
 export function authorizationServerMetadata(origin: string) {
   return {
     issuer: origin,
-    authorization_endpoint: `${origin}/dashboard/ai/authorize`,
+    authorization_endpoint: `${origin}/dashboard/mcp/authorize`,
     token_endpoint: `${origin}/api/oauth/token`,
     registration_endpoint: `${origin}/api/oauth/register`,
     response_types_supported: ["code"],

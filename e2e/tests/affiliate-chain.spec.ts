@@ -559,7 +559,7 @@ async function tool(key: string, name: string, args: Record<string, unknown> = {
 }
 
 async function newKey(name: string, access: "Read only" | "Read and change"): Promise<string> {
-  await owner.goto(`${ADMIN}/dashboard/ai`);
+  await owner.goto(`${ADMIN}/dashboard/mcp`);
   await owner.getByRole("button", { name: "New key" }).click();
   const dialog = owner.getByRole("dialog");
   await dialog.getByLabel("Name").fill(name);
@@ -591,7 +591,7 @@ test("an AI assistant reads the program with a read only key, and loses it when 
   // No write tools for a read only key.
   expect((await tool(key, "create_program", { product: "shop" })).isError).toBe(true);
 
-  await owner.goto(`${ADMIN}/dashboard/ai`);
+  await owner.goto(`${ADMIN}/dashboard/mcp`);
   await owner.getByRole("row", { name: /Reports/ }).getByRole("button", { name: "Revoke" }).click();
   await owner.getByRole("alertdialog").getByRole("button", { name: "Revoke key" }).click();
   // The open dialog hides the table from the accessibility tree, so the row
@@ -661,7 +661,7 @@ test("an AI assistant signs in and the owner approves it", async ({ browser }) =
   );
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
-  const authorize = new URL(`${ADMIN}/dashboard/ai/authorize`);
+  const authorize = new URL(`${ADMIN}/dashboard/mcp/authorize`);
   for (const [k, v] of Object.entries({
     response_type: "code",
     client_id: client.client_id,
@@ -695,6 +695,6 @@ test("an AI assistant signs in and the owner approves it", async ({ browser }) =
   expect(token).toMatchObject({ token_type: "Bearer", scope: "read" });
   expect((await tool(token.access_token, "list_programs", { product: "shop" })).data.length).toBeGreaterThan(0);
 
-  await owner.goto(`${ADMIN}/dashboard/ai`);
+  await owner.goto(`${ADMIN}/dashboard/mcp`);
   await expect(owner.getByRole("row", { name: /E2E Assistant \(signed in\)/ })).toBeVisible();
 });
