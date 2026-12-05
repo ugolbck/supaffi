@@ -70,8 +70,12 @@ describe("program invites", () => {
     expect(invite.emailed).toBe(true);
     const [email] = await db.email.findMany();
     expect(email).toMatchObject({ to: "vera@example.com", subject: "Shop invites you to its affiliate program" });
-    expect(email.text).toContain("40% of every payment");
+    expect(email.text).toContain("You earn: 40% of every payment");
     expect(email.text).toContain(invite.url);
+    // Who is asking, where the button goes, and that ignoring it is safe.
+    expect(email.text).toContain(`The button opens ${new URL(invite.url).host}.`);
+    expect(email.text).toContain("nothing is created unless you sign up");
+    expect(email.html).toContain("A sale counts for");
     // Inviting again sends again.
     await inviteToProgram(ownerId, merchantId, program.id, "vera@example.com");
     expect(await db.email.count()).toBe(2);

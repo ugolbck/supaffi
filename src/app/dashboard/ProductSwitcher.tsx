@@ -42,7 +42,7 @@ export function ProductSwitcher({
   merchants: Merchant[];
   active: Merchant | null;
 }) {
-  // Off a product's pages (the product list, the account) no product is
+  // Off a product's pages (the MCP server, the account) no product is
   // open, so the card says so rather than naming one at random.
   if (merchants.length === 0) return null;
 
@@ -63,7 +63,7 @@ export function ProductSwitcher({
               <LayoutGrid className="size-4" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">All products</span>
+              <span className="block truncate text-sm font-medium">Choose a product</span>
               <span className="block truncate text-[11px] text-muted-foreground">
                 {merchants.length === 1 ? "1 product" : `${merchants.length} products`}
               </span>

@@ -15,7 +15,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - MCP server: connect Claude, ChatGPT, Cursor or Claude Code to Supaffi
   over MCP, at your own address (/api/mcp). Claude and ChatGPT sign in and ask
   you to approve them; Claude Code and Cursor use a key made under AI
-  connection. Keys are read only or read and change, shown once, and
+  connection. Keys are Read or Read & write, shown once, and
   revocable. An assistant can read products, programs, affiliates, links,
   promo codes, commissions with why each is held, payouts due and paid,
   reports with attributed revenue, top and quiet affiliates. With a read and

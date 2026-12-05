@@ -6,7 +6,6 @@ import {
   Bot,
   Building2,
   Code2,
-  LayoutGrid,
   MessageSquare,
   Percent,
   Receipt,
@@ -201,20 +200,6 @@ export function AppSidebar({
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        {merchants.length > 1 && (
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                isActive={pathname === "/dashboard"}
-                className={NAV_ROW}
-                render={<Link href="/dashboard" />}
-              >
-                <LayoutGrid className="size-4" />
-                <span>All products</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        )}
         {/* Quieter than the rows above: always there, never competing with them. */}
         {feedbackUrl && (
           <a

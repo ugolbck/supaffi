@@ -31,7 +31,7 @@ import { formatDate } from "@/lib/format";
 import { createKeyAction, revokeKeyAction } from "./keyActions";
 import { claudeCodeCommand, cursorConfig } from "./snippets";
 
-const ACCESS = { read: "Read only", write: "Read and change" };
+const ACCESS = { read: "Read", write: "Read & write" };
 
 type KeyView = {
   id: string;

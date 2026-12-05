@@ -358,8 +358,8 @@ describe("owners.canUse", () => {
     install({ owners: { canUse: async () => false } });
     for (const write of Object.values(writes)) expect(await outcome(write)).toBe("notFound");
     const { listMerchantsForOwner } = await import("@/lib/merchant");
-    const { default: Products } = await import("@/app/dashboard/page");
-    expect(await outcome(Products)).toBe("notFound");
+    const { default: Home } = await import("@/app/dashboard/page");
+    expect(await outcome(Home)).toBe("notFound");
     expect(listMerchantsForOwner).not.toHaveBeenCalled();
     expect(createMerchant).not.toHaveBeenCalled();
     expect(markPayoutsPaid).not.toHaveBeenCalled();

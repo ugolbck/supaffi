@@ -3,7 +3,7 @@
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-const ACCESS = { read: "Read only", write: "Read and change" };
+const ACCESS = { read: "Read", write: "Read & write" };
 
 export function AccessChoice({ defaultValue }: { defaultValue: "read" | "write" }) {
   return (

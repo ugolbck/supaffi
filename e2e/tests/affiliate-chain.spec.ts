@@ -558,12 +558,12 @@ async function tool(key: string, name: string, args: Record<string, unknown> = {
   return { status: res.status, isError: result?.isError === true || !!res.body?.error, data: result && !result.isError ? JSON.parse(result.content[0].text) : null };
 }
 
-async function newKey(name: string, access: "Read only" | "Read and change"): Promise<string> {
+async function newKey(name: string, access: "Read" | "Read & write"): Promise<string> {
   await owner.goto(`${ADMIN}/dashboard/mcp`);
   await owner.getByRole("button", { name: "New key" }).click();
   const dialog = owner.getByRole("dialog");
   await dialog.getByLabel("Name").fill(name);
-  if (access !== "Read only") {
+  if (access !== "Read") {
     await dialog.getByLabel("Access").click();
     await owner.getByRole("option", { name: access }).click();
   }
@@ -575,7 +575,7 @@ async function newKey(name: string, access: "Read only" | "Read and change"): Pr
 }
 
 test("an AI assistant reads the program with a read only key, and loses it when revoked", async () => {
-  const key = await newKey("Reports", "Read only");
+  const key = await newKey("Reports", "Read");
 
   const init = await mcp(key, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } });
   expect(init.status).toBe(200);
@@ -601,8 +601,8 @@ test("an AI assistant reads the program with a read only key, and loses it when 
   expect((await mcp(key, "tools/list")).status).toBe(401);
 });
 
-test("an AI assistant with a read and change key creates a program the owner then sees", async () => {
-  const key = await newKey("Agent", "Read and change");
+test("an AI assistant with a read & write key creates a program the owner then sees", async () => {
+  const key = await newKey("Agent", "Read & write");
   const created = await tool(key, "create_program", {
     product: "shop",
     name: "Creators",
@@ -618,7 +618,7 @@ test("an AI assistant with a read and change key creates a program the owner the
 });
 
 test("an AI assistant invites someone to a closed program, and they join from the email", async ({ browser }) => {
-  const key = await newKey("Inviter", "Read and change");
+  const key = await newKey("Inviter", "Read & write");
   const invited = await tool(key, "invite_affiliate", { product: "shop", program: "creators", email: "carol@example.com" });
   expect(invited.data).toMatchObject({ invited: "carol@example.com", program: "Creators", emailed: true });
 

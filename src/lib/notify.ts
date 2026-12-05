@@ -63,11 +63,11 @@ export async function emailProgramInvite(merchantId: string, programId: string, 
       holdingPeriodDays: true,
       discountRef: true,
       discountLabel: true,
-      merchant: { select: { name: true } },
+      merchant: { select: { name: true, websiteUrl: true } },
     },
   });
   if (!mail || !program || !isSingleAddress(to)) return false;
-  const terms = termsLine({
+  const earning = termsLine({
     rate: Number(program.defaultCommissionRate),
     durationType: program.commissionDurationType,
     durationMonths: program.commissionDurationMonths,
@@ -81,7 +81,10 @@ export async function emailProgramInvite(merchantId: string, programId: string, 
       email: programInviteEmail({
         to,
         product: program.merchant.name,
-        terms,
+        site: program.merchant.websiteUrl,
+        earning,
+        attributionWindowDays: program.attributionWindowDays,
+        holdingPeriodDays: program.holdingPeriodDays,
         discount: program.discountRef ? program.discountLabel : null,
         href,
       }),
