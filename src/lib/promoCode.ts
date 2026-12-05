@@ -209,10 +209,10 @@ export async function listPromoCodes(affiliateId: string): Promise<PromoCodeRow[
  * or, when they have none and their program has a discount, the claim form
  * with a name already filled in. Neither when there is nothing to offer.
  */
-/** `throughLinks` is set when the program fills the code in for visitors from the affiliate's link, with or without the banner. */
+/** `throughLinks` is set when the program fills the code in for visitors from the affiliate's link. */
 export type PromoCodeOffer =
-  | { kind: "code"; code: string; discountLabel: string | null; throughLinks: "links" | "banner" | null }
-  | { kind: "claim"; suggested: string; discountLabel: string; throughLinks: "links" | "banner" | null }
+  | { kind: "code"; code: string; discountLabel: string | null; throughLinks: boolean }
+  | { kind: "claim"; suggested: string; discountLabel: string; throughLinks: boolean }
   | null;
 
 export async function promoCodeOffer(affiliateId: string): Promise<PromoCodeOffer> {
@@ -220,15 +220,15 @@ export async function promoCodeOffer(affiliateId: string): Promise<PromoCodeOffe
     where: { id: affiliateId },
     select: {
       merchant: { select: { ownerId: true } },
-      program: { select: { discountRef: true, discountLabel: true, linkDiscount: true, discountBanner: true } },
+      program: { select: { discountRef: true, discountLabel: true, linkDiscount: true } },
       links: { where: { isPrimary: true }, select: { code: true }, take: 1 },
       // An issued code first: it is the one made for this program.
       promoCodes: { where: ACTIVE, select: { code: true, discountLabel: true }, orderBy: [{ issued: "desc" }, { createdAt: "asc" }], take: 1 },
     },
   });
   if (!affiliate) return null;
-  const { discountRef, discountLabel, linkDiscount, discountBanner } = affiliate.program;
-  const throughLinks = discountRef && linkDiscount ? (discountBanner ? "banner" : "links") : null;
+  const { discountRef, discountLabel, linkDiscount } = affiliate.program;
+  const throughLinks = !!discountRef && linkDiscount;
   const live = affiliate.promoCodes[0];
   if (live) return { kind: "code", code: live.code, discountLabel: live.discountLabel, throughLinks };
   if (!discountRef || !discountLabel) return null;
@@ -245,19 +245,11 @@ async function freeCodes(ownerId: string, linkCode: string, discountLabel: strin
 
 /**
  * What a visitor from an Affiliate's link gets at checkout, when their
- * program applies its discount through links: the Affiliate's code, and the
- * Affiliate's first name for the banner. `ref` is the provider's id for the
- * code, which a checkout the Merchant builds in code passes instead of the text.
+ * program applies its discount through links: the Affiliate's code. `ref` is
+ * the provider's id for it, which a checkout the Merchant builds in code
+ * passes instead of the text.
  */
-export type LinkDiscount = {
-  code: string;
-  ref: string;
-  label: string;
-  name: string | null;
-  banner: boolean;
-  /** Stripe codes Supaffi makes are for a customer's first purchase only; Polar's are once per customer. */
-  newCustomersOnly: boolean;
-};
+export type LinkDiscount = { code: string; ref: string };
 
 // A code that could not be made is not asked for again on every click: the
 // provider would be called by every visitor while the key lacks a permission.
@@ -336,14 +328,13 @@ async function resolveLinkDiscount(affiliateId: string, now: number, make: boole
   const affiliate = await db.affiliate.findUnique({
     where: { id: affiliateId },
     select: {
-      name: true,
-      merchant: { select: { ownerId: true, paymentProvider: true, paymentKeyEnc: true } },
-      program: { select: { linkDiscount: true, discountBanner: true, discountRef: true, discountLabel: true } },
+      merchant: { select: { ownerId: true, paymentKeyEnc: true } },
+      program: { select: { linkDiscount: true, discountRef: true, discountLabel: true } },
       links: { where: { isPrimary: true }, select: { code: true }, take: 1 },
     },
   });
   if (!affiliate) return null;
-  const { linkDiscount, discountBanner, discountRef, discountLabel } = affiliate.program;
+  const { linkDiscount, discountRef, discountLabel } = affiliate.program;
   if (!linkDiscount || !discountRef) return null;
 
   let code = await liveIssuedCode(affiliateId);
@@ -368,23 +359,13 @@ async function resolveLinkDiscount(affiliateId: string, now: number, make: boole
     if (!code) return null;
   }
 
-  const label = code.discountLabel ?? discountLabel;
-  if (!label) return null;
-  // The name is for the banner only, so it is not handed out without one.
-  return {
-    code: code.code,
-    ref: code.promoCodeRef,
-    label,
-    name: discountBanner ? firstName(affiliate.name) : null,
-    banner: discountBanner,
-    newCustomersOnly: affiliate.merchant.paymentProvider === "STRIPE",
-  };
+  return { code: code.code, ref: code.promoCodeRef };
 }
 
 function liveIssuedCode(affiliateId: string) {
   return db.affiliatePromoCode.findFirst({
     where: { affiliateId, issued: true, ...ACTIVE },
-    select: { code: true, promoCodeRef: true, discountLabel: true },
+    select: { code: true, promoCodeRef: true },
     orderBy: { createdAt: "asc" },
   });
 }
@@ -412,17 +393,6 @@ async function makeCode(affiliateId: string, ownerId: string, linkCode: string, 
     if (oldest.done) break;
     failures.delete(oldest.value);
   }
-}
-
-/**
- * The first word of the Affiliate's name, as the banner greets with it, when
- * it reads as a name. Anyone can sign up with any name, and this one is shown
- * on the Merchant's site, so anything but letters (an apostrophe or a hyphen
- * inside) is left out and the banner greets no one.
- */
-function firstName(name: string | null): string | null {
-  const first = name?.trim().split(/\s+/)[0] ?? "";
-  return /^\p{L}(?:[\p{L}\p{M}'’-]{0,18}\p{L})?$/u.test(first) ? first : null;
 }
 
 /**

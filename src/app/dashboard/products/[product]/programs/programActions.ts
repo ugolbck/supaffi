@@ -29,7 +29,7 @@ function read(formData: FormData) {
 /**
  * The discount picked on the form, and whether links apply it, or nothing to
  * change when the form had no discount field (Stripe not connected, or its
- * coupons could not be listed). No discount turns both off.
+ * coupons could not be listed). No discount turns it off.
  */
 async function discount(ownerId: string, productId: string, programId: string | null, formData: FormData) {
   if (!formData.has("discountRef")) return { error: null };
@@ -37,7 +37,7 @@ async function discount(ownerId: string, productId: string, programId: string | 
   const result = await programDiscount(ownerId, productId, programId, picked === NO_DISCOUNT ? "" : picked);
   if (result.error !== null) return result;
   const linkDiscount = result.discountRef !== null && formData.get("linkDiscount") === "on";
-  return { ...result, linkDiscount, discountBanner: linkDiscount && formData.get("discountBanner") === "on" };
+  return { ...result, linkDiscount };
 }
 
 export async function createProgramAction(

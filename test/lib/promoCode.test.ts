@@ -347,12 +347,12 @@ describe("promo codes", () => {
         discountLabel: "20% off for 3 months",
         disabledAt: null,
       });
-      expect(await promoCodeOffer(aliceId)).toEqual({ kind: "code", code: "ALICE20", discountLabel: "20% off for 3 months", throughLinks: null });
+      expect(await promoCodeOffer(aliceId)).toEqual({ kind: "code", code: "ALICE20", discountLabel: "20% off for 3 months", throughLinks: false });
     });
 
     it("offers a claim, named after the affiliate's link, until there is a code", async () => {
       const offer = await promoCodeOffer(aliceId);
-      expect(offer).toEqual({ kind: "claim", suggested: expect.stringMatching(/^ALICE[A-Z0-9]+20$/), discountLabel: "20% off for 3 months", throughLinks: null });
+      expect(offer).toEqual({ kind: "claim", suggested: expect.stringMatching(/^ALICE[A-Z0-9]+20$/), discountLabel: "20% off for 3 months", throughLinks: false });
     });
 
     it("offers nothing when the program has no discount", async () => {
@@ -444,8 +444,7 @@ describe("promo codes", () => {
     });
 
     describe("applied through links", () => {
-      const applyThroughLinks = (data: { discountBanner?: boolean } = {}) =>
-        db.program.update({ where: { id: programId }, data: { linkDiscount: true, ...data } });
+      const applyThroughLinks = () => db.program.update({ where: { id: programId }, data: { linkDiscount: true } });
       const suggested = async () => {
         const offer = await promoCodeOffer(aliceId);
         if (offer?.kind !== "claim") throw new Error("expected a claim");
@@ -472,30 +471,13 @@ describe("promo codes", () => {
       });
 
       it("carries the affiliate's live code, without asking Stripe", async () => {
-        await applyThroughLinks({ discountBanner: true });
-        await db.affiliate.update({ where: { id: aliceId }, data: { name: "  Alice   Martin " } });
         await claimPromoCode(aliceId, "ALICE20");
         stripeStub.promotionCodes.list.mockClear();
         stripeStub.promotionCodes.create.mockClear();
 
-        expect(await linkDiscountFor(aliceId)).toEqual({
-          code: "ALICE20",
-          ref: "promo_ALICE20",
-          label: "20% off for 3 months",
-          name: "Alice",
-          banner: true,
-          // Stripe codes Supaffi makes are for a first purchase only.
-          newCustomersOnly: true,
-        });
+        expect(await linkDiscountFor(aliceId)).toEqual({ code: "ALICE20", ref: "promo_ALICE20" });
         expect(stripeStub.promotionCodes.list).not.toHaveBeenCalled();
         expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
-      });
-
-      it("hands out no name when the program shows no banner", async () => {
-        await db.affiliate.update({ where: { id: aliceId }, data: { name: "Alice" } });
-        await claimPromoCode(aliceId, "ALICE20");
-
-        expect(await linkDiscountFor(aliceId)).toMatchObject({ code: "ALICE20", name: null, banner: false });
       });
 
       it("makes no new code once the Owner turned the affiliate's code off", async () => {
@@ -509,13 +491,6 @@ describe("promo codes", () => {
         expect(await db.affiliatePromoCode.count({ where: { affiliateId: aliceId } })).toBe(1);
       });
 
-      it("says what the code itself gives, when the program's discount changed after it was made", async () => {
-        await claimPromoCode(aliceId, "ALICE20");
-        await db.program.update({ where: { id: programId }, data: { discountRef: "coupon_30", discountLabel: "30% off forever" } });
-
-        expect(await linkDiscountFor(aliceId)).toMatchObject({ code: "ALICE20", label: "20% off for 3 months" });
-      });
-
       it("says from the database alone whether a code is there, still to be made, or not to be had", async () => {
         expect(await linkDiscountNow(aliceId)).toBe("pending");
         expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
@@ -526,11 +501,9 @@ describe("promo codes", () => {
         expect(await linkDiscountNow(aliceId)).toBeNull();
       });
 
-      it("tells the affiliate their code goes on their links, and with the banner", async () => {
+      it("tells the affiliate their code goes on their links", async () => {
         await claimPromoCode(aliceId, "ALICE20");
-        expect(await promoCodeOffer(aliceId)).toMatchObject({ throughLinks: "links" });
-        await applyThroughLinks({ discountBanner: true });
-        expect(await promoCodeOffer(aliceId)).toMatchObject({ throughLinks: "banner" });
+        expect(await promoCodeOffer(aliceId)).toMatchObject({ throughLinks: true });
       });
 
       it("makes a code under the suggested name for an affiliate who has none", async () => {
@@ -538,10 +511,10 @@ describe("promo codes", () => {
 
         const discount = await linkDiscountFor(aliceId);
 
-        expect(discount).toEqual({ code: name, ref: `promo_${name}`, label: "20% off for 3 months", name: null, banner: false, newCustomersOnly: true });
+        expect(discount).toEqual({ code: name, ref: `promo_${name}` });
         expect(stripeStub.promotionCodes.create).toHaveBeenCalledTimes(1);
         expect(await db.affiliatePromoCode.findFirstOrThrow()).toMatchObject({ affiliateId: aliceId, code: name, issued: true });
-        expect(await promoCodeOffer(aliceId)).toEqual({ kind: "code", code: name, discountLabel: "20% off for 3 months", throughLinks: "links" });
+        expect(await promoCodeOffer(aliceId)).toEqual({ kind: "code", code: name, discountLabel: "20% off for 3 months", throughLinks: true });
       });
 
       it("makes an issued code even when the affiliate has a linked one, which may be another deal", async () => {
@@ -561,12 +534,6 @@ describe("promo codes", () => {
         expect(discount?.code).not.toBe(first);
         expect(discount?.code).toMatch(/^ALICE/);
         expect(stripeStub.promotionCodes.create).toHaveBeenCalledTimes(1);
-      });
-
-      it("passes the banner setting through", async () => {
-        await applyThroughLinks({ discountBanner: true });
-
-        expect(await linkDiscountFor(aliceId)).toMatchObject({ banner: true });
       });
 
       it("makes one code when several visitors arrive at once", async () => {
@@ -616,24 +583,6 @@ describe("promo codes", () => {
         expect(await linkDiscountFor(aliceId)).toBeNull();
         expect(stripeStub.promotionCodes.list).toHaveBeenCalledTimes(3);
         expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
-      });
-
-      it("greets by a first name only when it reads as one", async () => {
-        await applyThroughLinks({ discountBanner: true });
-        await claimPromoCode(aliceId, "ALICE20");
-        for (const [name, shown] of [
-          ["Anne-Marie Dupont", "Anne-Marie"],
-          ["Zoë", "Zoë"],
-          ["O'Neil", "O'Neil"],
-          ["FREE-MONEY-AT-SCAM.EXAMPLE", null],
-          ["click.here", null],
-          ["Bob1", null],
-          ["x".repeat(21), null],
-          ["", null],
-        ] as const) {
-          await db.affiliate.update({ where: { id: aliceId }, data: { name } });
-          expect((await linkDiscountFor(aliceId))?.name).toBe(shown);
-        }
       });
 
       it("adopts the affiliate's own code Stripe already has, rather than calling the name taken", async () => {

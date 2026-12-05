@@ -41,9 +41,8 @@ export type DiscountField = {
   replaceKeyHref: string;
   /** Who can use a code, as the provider enforces it: "New customers only." */
   rule: string;
-  /** Whether affiliate links apply the discount, and show a banner saying so. */
+  /** Whether affiliate links apply the discount. */
   linkDiscount: boolean;
-  banner: boolean;
   provider: "STRIPE" | "POLAR";
 };
 
@@ -228,9 +227,8 @@ export function TermsForm({
  * but no longer listed (expired, used up) stays selectable under its id, so
  * opening the form and saving it does not quietly take the discount away.
  */
-function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount, banner, provider }: DiscountField) {
+function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount, provider }: DiscountField) {
   const [picked, setPicked] = useState(value ?? NO_DISCOUNT);
-  const [throughLinks, setThroughLinks] = useState(linkDiscount);
   const label = <Term tip={`What a customer gets with an affiliate's promo code or link. ${rule}`}>Customer discount</Term>;
 
   if (!coupons.ok) {
@@ -268,37 +266,18 @@ function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount, banner, 
           </SelectContent>
         </Select>
         {picked !== NO_DISCOUNT && (
-          <>
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm">
-              <Checkbox
-                name="linkDiscount"
-                checked={throughLinks}
-                onCheckedChange={(checked) => setThroughLinks(checked === true)}
-                className="cursor-pointer"
-              />
-              <Term tip={LINK_TIPS[provider]}>Apply through affiliate links</Term>
-            </label>
-            {throughLinks && (
-              <label className="flex cursor-pointer items-center gap-2.5 pl-6.5 text-sm">
-                <Checkbox name="discountBanner" defaultChecked={banner} className="cursor-pointer" />
-                <Term tip={bannerTip(provider, coupons.coupons.find((c) => c.id === picked)?.label ?? null)}>Show a banner</Term>
-              </label>
-            )}
-          </>
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+            <Checkbox name="linkDiscount" defaultChecked={linkDiscount} className="cursor-pointer" />
+            <Term tip={LINK_TIPS[provider]}>Apply through affiliate links</Term>
+          </label>
         )}
       </div>
     </Field>
   );
 }
 
-/** What the visitor reads, with the picked discount, so the owner sees the bar before turning it on. */
-function bannerTip(provider: DiscountField["provider"], label: string | null): string {
-  const who = provider === "STRIPE" ? "new customers" : "you";
-  return `A bar at the bottom of your site: "Sam's code SAM20 gives ${who} ${label ?? "the discount"} at checkout." With the affiliate's first name and code.`;
-}
-
 const LINK_TIPS: Record<DiscountField["provider"], string> = {
   STRIPE:
-    "Fills in the affiliate's code on your Payment Links. Each Payment Link needs promotion codes turned on in Stripe. Buy buttons and pricing tables cannot take a code; turn on the banner so their customers can type it.",
+    "Fills in the affiliate's code on your Payment Links. Each Payment Link needs promotion codes turned on in Stripe. Buy buttons and pricing tables cannot take a code.",
   POLAR: "Fills in the affiliate's code on your Polar checkout links.",
 };

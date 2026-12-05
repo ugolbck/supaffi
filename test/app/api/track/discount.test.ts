@@ -1,5 +1,6 @@
-// The discount a held referral still carries, asked on a later page. Only the
-// visitor's own live click on this Merchant answers with one.
+// The discount a referral carries, asked a moment after a click whose code
+// was still being made. Only the visitor's own live click on this Merchant
+// answers with one.
 //
 // Destructive: clears Click / AffiliatePromoCode / AffiliateLink / Affiliate /
 // Program / Merchant / Owner. Runs against the scratch DATABASE_URL.
@@ -82,12 +83,11 @@ describe("GET /api/track/discount", () => {
 
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(await res.json()).toEqual({
-      // No banner on this program, so no name either.
-      discount: { code: "SARAH20", ref: "promo_a", label: "20% off for 3 months", name: null, banner: false, newCustomersOnly: true },
+      discount: { code: "SARAH20", ref: "promo_a" },
     });
   });
 
-  it("answers 503 when it cannot tell, so the script keeps what it held", async () => {
+  it("answers 503 when it cannot tell, so the script asks again", async () => {
     const a = await seed("a");
     const { referralToken } = await a.click();
     const spy = vi.spyOn(db.affiliate, "findUnique").mockRejectedValueOnce(new Error("database gone"));

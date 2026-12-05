@@ -63,8 +63,8 @@ export function rememberClick(address: string, now: number = Date.now()): void {
   }
 }
 
-// /api/track/discount, asked once per page by a visitor holding a discount
-// and once or twice shortly after a new click, so a looser budget of its own.
+// /api/track/discount, asked up to three times shortly after a click whose
+// affiliate's first code is being made, so a budget of its own.
 const discountChecks = windowLimit({ name: "track-discount", windowMs: ADDRESS_WINDOW_MS, max: 120, maxTracked: MAX_TRACKED });
 
 /** Counts a discount check against its address, or answers false when it is over. */

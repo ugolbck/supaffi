@@ -27,7 +27,7 @@ export function PromoCodeBox({ offer }: { offer: NonNullable<PromoCodeOffer> }) 
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-4">
         <span className="text-[13px] font-medium text-neutral-700">
-          {offer.throughLinks ? <Term tip={THROUGH_LINKS[offer.throughLinks]}>Your code</Term> : "Your code"}
+          {offer.throughLinks ? <Term tip="Visitors from your link get this code filled in at checkout.">Your code</Term> : "Your code"}
         </span>
         {offer.discountLabel && (
           <span className="truncate text-[13px] text-muted-foreground tabular-nums">{offer.discountLabel}</span>
@@ -41,11 +41,6 @@ export function PromoCodeBox({ offer }: { offer: NonNullable<PromoCodeOffer> }) 
     </div>
   );
 }
-
-const THROUGH_LINKS = {
-  links: "Visitors from your link get this code filled in at checkout.",
-  banner: "Visitors from your link get this code filled in at checkout, and a bar on the site shows it with your first name.",
-};
 
 const BOX = "flex h-12 items-center gap-2 rounded-(--radius) border bg-white pr-2 pl-4";
 const CODE_TEXT = "min-w-0 flex-1 truncate font-mono text-sm font-medium tracking-[0.08em]";

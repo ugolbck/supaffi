@@ -15,11 +15,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A discount for the referred customer. A program with a discount can apply
   it through affiliate links: a visitor from an affiliate's link gets that
   affiliate's code filled in on your Stripe Payment Links and Polar checkout
-  links. Supaffi makes the code for an affiliate who never had one. An
-  optional bar at the bottom of your site shows the discount and the code,
-  for checkouts that cannot take one, such as Stripe buy buttons and pricing
-  tables. Checkouts built in code read the code from a cookie; the AI prompt
-  on the tracking page says how. Off until you turn it on in a program.
+  links. Supaffi makes the code for an affiliate who never had one.
+  Checkouts built in code read the code from a cookie; the AI prompt on the
+  tracking page says how. Off until you turn it on in a program.
 
 ## 0.11.0
 

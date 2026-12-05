@@ -331,12 +331,11 @@ test("a balance below the minimum waits, then is paid with a PayPal file and a r
 });
 
 test("an affiliate link fills in the affiliate's code at checkout", async ({ browser, request }) => {
-  // The owner has links apply the program's discount, with the banner.
+  // The owner has links apply the program's discount.
   await owner.goto(`${ADMIN}/dashboard/products/shop/programs`);
   await owner.getByRole("button", { name: "Edit" }).first().click();
   const sheet = owner.getByRole("dialog");
   await sheet.getByText("Apply through affiliate links").click();
-  await sheet.getByText("Show a banner").click();
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(owner.getByRole("dialog")).toHaveCount(0);
 
@@ -346,7 +345,6 @@ test("an affiliate link fills in the affiliate's code at checkout", async ({ bro
   await first.goto(`${SHOP}/?via=${AFFILIATE.code}`);
   await expect(first.getByTestId("payment-link")).toHaveAttribute("href", /client_reference_id=/);
   await expect(first.getByTestId("payment-link")).not.toHaveAttribute("href", /prefilled_promo_code=/);
-  await expect(first.getByRole("region", { name: "Discount" })).toHaveCount(0);
 
   // The owner gives her a new code, made in Stripe from the program's coupon.
   await owner.goto(`${ADMIN}/dashboard/products/shop/affiliates`);
@@ -358,8 +356,6 @@ test("an affiliate link fills in the affiliate's code at checkout", async ({ bro
 
   const buyer = await newPage(browser);
   await buyer.goto(`${SHOP}/?via=${AFFILIATE.code}`);
-  const banner = buyer.getByRole("region", { name: "Discount" });
-  await expect(banner).toContainText("Alice\u2019s code ALICE gives new customers 20% off for 3 months at checkout.");
   const link = buyer.getByTestId("payment-link");
   await expect(link).toHaveAttribute("href", /prefilled_promo_code=ALICE(&|$)/);
   const state = await (await request.get("http://127.0.0.1:12111/_test/state")).json();
@@ -369,12 +365,9 @@ test("an affiliate link fills in the affiliate's code at checkout", async ({ bro
     restrictions: { first_time_transaction: true },
   });
 
-  // Closed, it stays closed; the code stays on the link on the next page.
-  await banner.getByRole("button", { name: "Dismiss discount" }).click();
-  await expect(banner).toHaveCount(0);
+  // The code stays on the link on the next page.
   await buyer.goto(SHOP);
   await expect(buyer.getByTestId("payment-link")).toHaveAttribute("href", /prefilled_promo_code=ALICE(&|$)/);
-  await expect(banner).toHaveCount(0);
 
   // Paid with both the referral and the code: one commission, Alice's.
   const href = new URL((await buyer.getByTestId("payment-link").getAttribute("href"))!);
@@ -415,9 +408,6 @@ test("an affiliate link fills in the affiliate's code at checkout", async ({ bro
   const visitor = await newPage(browser);
   await visitor.goto(`${SHOP}/?via=dana`);
   await expect(visitor.getByTestId("payment-link")).toHaveAttribute("href", /client_reference_id=/);
-  await expect(visitor.getByRole("region", { name: "Discount" })).toContainText(
-    /Dana\u2019s code DANA[A-Z0-9]* gives new customers 20% off for 3 months at checkout\./
-  );
   await expect(visitor.getByTestId("payment-link")).toHaveAttribute("href", /prefilled_promo_code=DANA/);
   const made = (await (await request.get("http://127.0.0.1:12111/_test/state")).json()).promotionCodes.find((p: { code: string }) =>
     p.code.startsWith("DANA")
@@ -645,12 +635,10 @@ test("a Polar checkout link fills in the affiliate's code", async ({ browser, re
   await panel.getByRole("button", { name: "Create code" }).click();
   await expect(panel.getByText("BOB", { exact: true })).toBeVisible();
 
-  // With no banner on this program, the code is only filled in.
   const buyer = await newPage(browser);
   await buyer.goto("https://polarshop.test/?via=bob");
   const link = buyer.getByTestId("polar-link");
   await expect(link).toHaveAttribute("href", /discount_code=BOB(&|$)/);
-  await expect(buyer.getByRole("region", { name: "Discount" })).toHaveCount(0);
   const state = await (await request.get("http://127.0.0.1:12112/_test/state")).json();
   expect(state.discounts.find((d: { code: string | null; deleted?: boolean }) => d.code === "BOB" && !d.deleted)).toMatchObject({
     basis_points: 2000,

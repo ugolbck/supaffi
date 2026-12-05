@@ -43,7 +43,7 @@ async function save(fields: Record<string, string>) {
   } catch (err) {
     if (!(err as Error).message.startsWith("redirect:")) throw err;
   }
-  return db.program.findUniqueOrThrow({ where: { id: programId }, select: { discountRef: true, linkDiscount: true, discountBanner: true } });
+  return db.program.findUniqueOrThrow({ where: { id: programId }, select: { discountRef: true, linkDiscount: true } });
 }
 
 async function cleanUp() {
@@ -93,37 +93,25 @@ describe("the program form's link discount", () => {
     await db.$disconnect();
   });
 
-  it("turns on applying the discount through links, with the banner", async () => {
-    expect(await save({ discountRef: "coupon_20", linkDiscount: "on", discountBanner: "on" })).toEqual({
-      discountRef: "coupon_20",
-      linkDiscount: true,
-      discountBanner: true,
-    });
+  it("turns on applying the discount through links", async () => {
+    expect(await save({ discountRef: "coupon_20", linkDiscount: "on" })).toEqual({ discountRef: "coupon_20", linkDiscount: true });
   });
 
-  it("keeps the banner off unless links apply the discount", async () => {
-    expect(await save({ discountRef: "coupon_20", discountBanner: "on" })).toMatchObject({ linkDiscount: false, discountBanner: false });
+  it("turns it off with the discount", async () => {
+    await save({ discountRef: "coupon_20", linkDiscount: "on" });
+
+    expect(await save({ discountRef: NO_DISCOUNT, linkDiscount: "on" })).toEqual({ discountRef: null, linkDiscount: false });
   });
 
-  it("turns both off with the discount", async () => {
-    await save({ discountRef: "coupon_20", linkDiscount: "on", discountBanner: "on" });
+  it("turns it off when its box is unticked", async () => {
+    await save({ discountRef: "coupon_20", linkDiscount: "on" });
 
-    expect(await save({ discountRef: NO_DISCOUNT, linkDiscount: "on", discountBanner: "on" })).toEqual({
-      discountRef: null,
-      linkDiscount: false,
-      discountBanner: false,
-    });
+    expect(await save({ discountRef: "coupon_20" })).toMatchObject({ linkDiscount: false });
   });
 
-  it("turns them off when their boxes are unticked", async () => {
-    await save({ discountRef: "coupon_20", linkDiscount: "on", discountBanner: "on" });
+  it("leaves it as it is when the form had no discount field", async () => {
+    await save({ discountRef: "coupon_20", linkDiscount: "on" });
 
-    expect(await save({ discountRef: "coupon_20" })).toMatchObject({ linkDiscount: false, discountBanner: false });
-  });
-
-  it("leaves both as they are when the form had no discount field", async () => {
-    await save({ discountRef: "coupon_20", linkDiscount: "on", discountBanner: "on" });
-
-    expect(await save({})).toEqual({ discountRef: "coupon_20", linkDiscount: true, discountBanner: true });
+    expect(await save({})).toEqual({ discountRef: "coupon_20", linkDiscount: true });
   });
 });

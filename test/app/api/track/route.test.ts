@@ -226,13 +226,12 @@ describe.skipIf(!hasDatabase)("GET /api/track", () => {
   });
 
   describe("a program that applies its discount through links", () => {
-    async function withDiscount(tag: string, program: { discountBanner?: boolean; linkDiscount?: boolean } = {}) {
+    async function withDiscount(tag: string, program: { linkDiscount?: boolean } = {}) {
       const seeded = await seedMerchantWithAffiliate(tag);
       await db.program.update({
         where: { id: seeded.affiliate.programId },
         data: { discountRef: "coupon_20", discountLabel: "20% off for 3 months", linkDiscount: true, ...program },
       });
-      await db.affiliate.update({ where: { id: seeded.affiliate.id }, data: { name: "Sarah Lee" } });
       return seeded;
     }
     const giveCode = (merchantId: string, affiliateId: string) =>
@@ -241,14 +240,14 @@ describe.skipIf(!hasDatabase)("GET /api/track", () => {
       });
 
     it("hands back the affiliate's code with the token", async () => {
-      const a = await withDiscount("a", { discountBanner: true });
+      const a = await withDiscount("a");
       await giveCode(a.merchant.id, a.affiliate.id);
 
       const body = await (await GET(requestFor(a.merchant.domain, a.link.code))).json();
 
       expect(body).toEqual({
         referralToken: expect.any(String),
-        discount: { code: "SARAH20", ref: "promo_123", label: "20% off for 3 months", name: "Sarah", banner: true, newCustomersOnly: true },
+        discount: { code: "SARAH20", ref: "promo_123" },
       });
       expect(later).toHaveLength(0);
     });

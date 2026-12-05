@@ -15,8 +15,8 @@ costs, then the rest of the program.
 Two-sided rewards: a program can apply its discount through affiliate links.
 The click hands the affiliate's code to the tracking script, making it in the
 provider first if they have none, and the script fills it in on Payment Links
-(`prefilled_promo_code`) and Polar checkout links (`discount_code`), with an
-optional banner. Checkouts built in code read it from a cookie.
+(`prefilled_promo_code`) and Polar checkout links (`discount_code`).
+Checkouts built in code read it from a cookie.
 
 ### Payouts
 A minimum payout per program, below which an affiliate is not paid yet, and
@@ -159,15 +159,12 @@ outside or from Dependabot. No scheduled runs.
   with), and telling the owner when an affiliate's claim fails on their key.
 - A discount applied through links only fills in Payment Links that allow
   promotion codes; Stripe ignores the code on the others. Buy buttons and
-  pricing tables take no code at all, so their customers type the one the
-  banner shows. Stripe's docs say codes for first orders only do not work as
+  pricing tables take no code at all, so their customers type it themselves.
+  Stripe's docs say codes for first orders only do not work as
   expected on one-time Payment Links, which make guest customers.
 - An affiliate whose code cannot be made when their link is clicked (a key
   without the permission, the provider down) is not asked about again for ten
   minutes, per process; their visitors get no discount meanwhile.
-- The discount bar is in English whatever the language of the site, and covers
-  the bottom of the page (a footer link, a sticky button, a chat bubble) until
-  the visitor closes it.
 - A code whose coupon was deleted, expired or used up at the provider is still
-  filled in and shown until the owner turns it off; Supaffi does not ask the
+  filled in until the owner turns it off; Supaffi does not ask the
   provider on each click.

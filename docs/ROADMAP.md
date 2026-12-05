@@ -21,7 +21,7 @@ Have a request? [Open an issue](https://github.com/ugolbck/supaffi/issues).
 
 | Feature | What you get |
 | --- | --- |
-| **Discount for the referred customer** | Customers who come through an affiliate's link get the affiliate's code filled in at checkout, with an optional banner on your site saying so. |
+| **Discount for the referred customer** | Customers who come through an affiliate's link get the affiliate's code filled in at checkout. |
 | **Payouts** | A minimum payout per program, the reason each commission is on hold, a method, reference and note on every payout, and one file to pay everyone through PayPal or Wise. |
 | **Import from Rewardful, Tolt, FirstPromoter and Affonso** | Paste your old tool's API key, check the preview, and bring your affiliates, their links and their history. Nobody's link breaks. |
 | **Paddle** | Sell through Paddle, another merchant of record. |

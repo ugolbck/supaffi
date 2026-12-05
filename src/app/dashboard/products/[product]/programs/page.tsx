@@ -34,7 +34,6 @@ type Program = {
   discountRef: string | null;
   discountLabel: string | null;
   linkDiscount: boolean;
-  discountBanner: boolean;
   minimumPayout: string | null;
   affiliateCount: number;
 };
@@ -90,7 +89,6 @@ export default async function ProgramsPage({
           coupons,
           value: p?.discountRef ?? null,
           linkDiscount: p?.linkDiscount ?? false,
-          banner: p?.discountBanner ?? false,
           provider: merchant.paymentProvider,
           replaceKeyHref: `/dashboard/products/${merchant.slug}/settings?replace=payment-key`,
           // Polar has no first-purchase rule; each code is limited to one use per customer.
@@ -122,7 +120,7 @@ export default async function ProgramsPage({
             holdingDays={p.holdingPeriodDays}
             affiliateCount={p.affiliateCount}
             discount={p.discountRef ? p.discountLabel : null}
-            throughLinks={p.discountRef && p.linkDiscount ? (p.discountBanner ? "banner" : "links") : null}
+            throughLinks={!!p.discountRef && p.linkDiscount}
             signupLink={p.signupOpen && merchant.domain ? signupLinkFor(merchant.domain, p.slug, defaultSlug) : null}
             unlinked={p.signupOpen && !merchant.domain ? <SetDomainFirst slug={merchant.slug} className="px-2" /> : undefined}
             editHref={`${base}?edit=${p.id}`}
