@@ -27,10 +27,12 @@ export function PromoCodeBox({ offer }: { offer: NonNullable<PromoCodeOffer> }) 
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-4">
         <span className="text-[13px] font-medium text-neutral-700">
-          {offer.throughLinks ? <Term tip="People who come from your link get the discount without typing the code.">Your code</Term> : "Your code"}
+          {offer.kind === "claim" && offer.replacesOff ? "New code" : "Your code"}
         </span>
         {offer.discountLabel && (
-          <span className="truncate text-[13px] text-muted-foreground tabular-nums">{offer.discountLabel}</span>
+          <span className="truncate text-[13px] text-muted-foreground tabular-nums">
+            {offer.throughLinks ? <Term tip="People from your link get this without typing a code.">{offer.discountLabel}</Term> : offer.discountLabel}
+          </span>
         )}
       </div>
       {offer.kind === "code" ? (

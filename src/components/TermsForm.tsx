@@ -26,7 +26,7 @@ export const TERMS_DEFAULTS: ProgramFormValues = {
 // than the raw enum name it submits.
 const DURATIONS: Record<string, string> = {
   FOREVER: "of every payment, forever",
-  FIXED_MONTHS: "of every payment, for some months",
+  FIXED_MONTHS: "of every payment, for a set time",
   ONE_TIME: "of the first payment only",
 };
 
@@ -39,8 +39,8 @@ export type DiscountField = {
   value: string | null;
   /** Where the Owner replaces a key that cannot list coupons. */
   replaceKeyHref: string;
-  /** Who can use a code, as the provider enforces it: "New customers only." */
-  rule: string;
+  /** Where the Owner makes a coupon when there is none to pick. */
+  create: { href: string; label: string };
   /** Whether affiliate links apply the discount. */
   linkDiscount: boolean;
 };
@@ -122,7 +122,7 @@ export function TermsForm({
         </Field>
 
         {duration === "FIXED_MONTHS" && (
-          <Field label="Months of renewals" htmlFor="program-months">
+          <Field label="Number of months" htmlFor="program-months">
             <Input
               id="program-months"
               name="commissionDurationMonths"
@@ -158,7 +158,7 @@ export function TermsForm({
           </Field>
 
           <Field
-            label={<Term tip="A commission waits this long before it is yours to pay, so a refund can still cancel it.">Hold before paying</Term>}
+            label={<Term tip="A commission waits this long before it is yours to pay, so a refund can still cancel it.">Paid after</Term>}
             htmlFor="program-hold"
           >
             <div className="flex items-center gap-2">
@@ -179,7 +179,7 @@ export function TermsForm({
 
         {askMinimum && (
           <Field
-            label={<Term tip="An affiliate is paid once what they are owed in one currency reaches this amount. Below it, the balance waits for the next payout.">Minimum payout</Term>}
+            label={<Term tip="An affiliate is paid once they are owed at least this much.">Minimum payout</Term>}
             htmlFor="program-minimum"
           >
             <Input
@@ -200,7 +200,7 @@ export function TermsForm({
         {signupOpen !== undefined && (
           <label className="flex cursor-pointer items-center gap-2.5 text-sm">
             <Checkbox name="signupOpen" defaultChecked={signupOpen} className="cursor-pointer" />
-            <Term tip="Anyone with the signup link can join. Turn it off for a tier you move affiliates into yourself.">
+            <Term tip="When off, people can join only by invite.">
               Public signup
             </Term>
           </label>
@@ -226,9 +226,9 @@ export function TermsForm({
  * but no longer listed (expired, used up) stays selectable under its id, so
  * opening the form and saving it does not quietly take the discount away.
  */
-function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount }: DiscountField) {
+function Discount({ coupons, value, replaceKeyHref, create, linkDiscount }: DiscountField) {
   const [picked, setPicked] = useState(value ?? NO_DISCOUNT);
-  const label = <Term tip={`What a customer gets with an affiliate's promo code or link. ${rule}`}>Customer discount</Term>;
+  const label = <Term tip="What customers get with an affiliate's promo code or link.">Customer discount</Term>;
 
   if (!coupons.ok) {
     return (
@@ -252,18 +252,30 @@ function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount }: Discou
   return (
     <Field label={label} htmlFor="program-discount">
       <div className="flex flex-col gap-3">
-        <Select name="discountRef" items={items} value={picked} onValueChange={(next) => setPicked(String(next))}>
-          <SelectTrigger id="program-discount" className="h-9 w-full cursor-pointer">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {Object.entries(items).map(([id, text]) => (
-              <SelectItem key={id} value={id} className="cursor-pointer">
-                {text}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex items-center gap-3">
+          <Select name="discountRef" items={items} value={picked} onValueChange={(next) => setPicked(String(next))}>
+            <SelectTrigger id="program-discount" className="h-9 min-w-0 flex-1 cursor-pointer">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(items).map(([id, text]) => (
+                <SelectItem key={id} value={id} className="cursor-pointer">
+                  {text}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {Object.keys(items).length === 1 && (
+            <a
+              href={create.href}
+              target="_blank"
+              rel="noreferrer"
+              className="shrink-0 cursor-pointer text-[13px] font-medium underline underline-offset-[3px]"
+            >
+              {create.label}
+            </a>
+          )}
+        </div>
         {picked !== NO_DISCOUNT && (
           <label className="flex cursor-pointer items-center gap-2.5 text-sm">
             <Checkbox name="linkDiscount" defaultChecked={linkDiscount} className="cursor-pointer" />

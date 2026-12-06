@@ -1018,7 +1018,7 @@ function EOverview({ recurring = true, claim = false }: { recurring?: boolean; c
       terms="30% for 12 months · 60-day cookie · 30-day hold"
       promoCode={
         claim
-          ? { kind: "claim", suggested: "SARAH20", discountLabel: "20% off for 3 months", throughLinks: false }
+          ? { kind: "claim", suggested: "SARAH20", discountLabel: "20% off for 3 months", throughLinks: false, replacesOff: false }
           : { kind: "code", code: "SARAH20", discountLabel: "20% off for 3 months", throughLinks: true }
       }
       recent={E_RECENT}

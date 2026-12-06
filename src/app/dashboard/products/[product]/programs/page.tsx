@@ -8,6 +8,7 @@ import { getMerchantForOwnerBySlug } from "@/lib/merchant";
 import { couponsForProgramForm, listProgramsForMerchant } from "@/lib/program";
 import type { ProgramFormValues } from "@/lib/programValidation";
 import { signupLinkFor } from "@/lib/url";
+import { polarDashboardUrl } from "@/lib/payments/polar/webhookEvents";
 import { Button } from "@/components/ui/button";
 import { Page, PageTitle } from "@/components/dashboard/Page";
 import { ProgramCard } from "@/components/dashboard/ProgramCard";
@@ -90,8 +91,10 @@ export default async function ProgramsPage({
           value: p?.discountRef ?? null,
           linkDiscount: p?.linkDiscount ?? false,
           replaceKeyHref: `/dashboard/products/${merchant.slug}/settings?replace=payment-key`,
-          // Polar has no first-purchase rule; each code is limited to one use per customer.
-          rule: merchant.paymentProvider === "POLAR" ? "Once per customer." : "New customers only.",
+          create:
+            merchant.paymentProvider === "POLAR"
+              ? { href: polarDashboardUrl(merchant.paymentSandbox), label: "Open Polar" }
+              : { href: "https://dashboard.stripe.com/coupons/create", label: "Create a coupon in Stripe" },
         }
       : undefined;
 
@@ -118,6 +121,7 @@ export default async function ProgramsPage({
             attributionDays={p.attributionWindowDays}
             holdingDays={p.holdingPeriodDays}
             affiliateCount={p.affiliateCount}
+            affiliatesHref={`/dashboard/products/${merchant.slug}/affiliates?program=${p.slug}`}
             discount={p.discountRef ? p.discountLabel : null}
             throughLinks={!!p.discountRef && p.linkDiscount}
             signupLink={p.signupOpen && merchant.domain ? signupLinkFor(merchant.domain, p.slug, defaultSlug) : null}

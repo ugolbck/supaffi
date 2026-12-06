@@ -209,10 +209,13 @@ export async function listPromoCodes(affiliateId: string): Promise<PromoCodeRow[
  * or, when they have none and their program has a discount, the claim form
  * with a name already filled in. Neither when there is nothing to offer.
  */
-/** `throughLinks` is set when the program fills the code in for visitors from the affiliate's link. */
+/**
+ * `throughLinks` is set when the program fills the code in for visitors from
+ * the affiliate's link. `replacesOff`: the Affiliate had a code that was turned off.
+ */
 export type PromoCodeOffer =
   | { kind: "code"; code: string; discountLabel: string | null; throughLinks: boolean }
-  | { kind: "claim"; suggested: string; discountLabel: string; throughLinks: boolean }
+  | { kind: "claim"; suggested: string; discountLabel: string; throughLinks: boolean; replacesOff: boolean }
   | null;
 
 export async function promoCodeOffer(affiliateId: string): Promise<PromoCodeOffer> {
@@ -224,6 +227,7 @@ export async function promoCodeOffer(affiliateId: string): Promise<PromoCodeOffe
       links: { where: { isPrimary: true }, select: { code: true }, take: 1 },
       // An issued code first: it is the one made for this program.
       promoCodes: { where: ACTIVE, select: { code: true, discountLabel: true }, orderBy: [{ issued: "desc" }, { createdAt: "asc" }], take: 1 },
+      _count: { select: { promoCodes: { where: { disabledAt: { not: null } } } } },
     },
   });
   if (!affiliate) return null;
@@ -233,7 +237,7 @@ export async function promoCodeOffer(affiliateId: string): Promise<PromoCodeOffe
   if (live) return { kind: "code", code: live.code, discountLabel: live.discountLabel, throughLinks };
   if (!discountRef || !discountLabel) return null;
   const suggested = (await freeCodes(affiliate.merchant.ownerId, affiliate.links[0]?.code ?? "", discountLabel))[0] ?? "";
-  return { kind: "claim", suggested, discountLabel, throughLinks };
+  return { kind: "claim", suggested, discountLabel, throughLinks, replacesOff: affiliate._count.promoCodes > 0 };
 }
 
 /** The suggested codes no product of this Owner has used, best first. */

@@ -352,7 +352,7 @@ describe("promo codes", () => {
 
     it("offers a claim, named after the affiliate's link, until there is a code", async () => {
       const offer = await promoCodeOffer(aliceId);
-      expect(offer).toEqual({ kind: "claim", suggested: expect.stringMatching(/^ALICE[A-Z0-9]+20$/), discountLabel: "20% off for 3 months", throughLinks: false });
+      expect(offer).toEqual({ kind: "claim", suggested: expect.stringMatching(/^ALICE[A-Z0-9]+20$/), discountLabel: "20% off for 3 months", throughLinks: false, replacesOff: false });
     });
 
     it("offers nothing when the program has no discount", async () => {
@@ -412,7 +412,7 @@ describe("promo codes", () => {
       expect(await turnOffPromoCode(ownerId, merchantId, aliceId, code.id)).toEqual({ ok: true });
 
       expect(stripeStub.promotionCodes.update).toHaveBeenCalledWith("promo_ALICE20", { active: false });
-      expect(await promoCodeOffer(aliceId)).toMatchObject({ kind: "claim" });
+      expect(await promoCodeOffer(aliceId)).toMatchObject({ kind: "claim", replacesOff: true });
       expect(await claimPromoCode(aliceId, "ALICE21")).toEqual({ ok: true });
       // A new idempotency key: the first code counts.
       expect(stripeStub.promotionCodes.create).toHaveBeenLastCalledWith(expect.anything(), {
