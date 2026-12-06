@@ -32,8 +32,8 @@ export async function stripeKeyWorks(
       return { ok: false, detail: "The key is missing a permission. Create it from the button above." };
     }
     if (type === "StripeAuthenticationError") {
-      return { ok: false, detail: "Stripe says this key is not valid" };
+      return { ok: false, detail: "Stripe does not accept this key. Check you copied all of it." };
     }
-    return { ok: false, detail: "Could not reach Stripe" };
+    return { ok: false, detail: "Could not reach Stripe. Try again." };
   }
 }

@@ -827,6 +827,26 @@ export async function listPayouts(
 }
 
 /**
+ * What an empty Payouts page can say: when the next pending commission
+ * becomes payable, and whether any program sets a minimum payout at all.
+ */
+export async function getPayoutOutlook(
+  ownerId: string,
+  merchantId: string
+): Promise<{ nextPayableAt: Date | null; hasMinimum: boolean }> {
+  await assertOwnsMerchant(ownerId, merchantId);
+  const [next, withMinimum] = await Promise.all([
+    db.commission.findFirst({
+      where: { merchantId, status: "PENDING", adjustsCommissionId: null, amount: { gt: 0 }, disputeOpenedAt: null },
+      select: { payableAt: true },
+      orderBy: { payableAt: "asc" },
+    }),
+    db.program.count({ where: { merchantId, minimumPayout: { gt: 0 } } }),
+  ]);
+  return { nextPayableAt: next?.payableAt ?? null, hasMinimum: withMinimum > 0 };
+}
+
+/**
  * The product's owed and payable-now totals on their own, for a screen that
  * does not need the rest of `getProductMetrics`. Same helper as the overview,
  * so the figures cannot disagree.

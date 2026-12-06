@@ -67,7 +67,7 @@ export function LoginForm({
           </Button>
           {!canReset && (
             <p className="text-center text-[13px] text-muted-foreground text-pretty">
-              Forgot your password, or never set one? Ask {merchantName ?? "the program owner"} for a password link.
+              No password, or forgot it? Ask {merchantName ?? "the program owner"} for a new one.
             </p>
           )}
           {canJoin && (

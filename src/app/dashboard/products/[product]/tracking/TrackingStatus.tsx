@@ -1,9 +1,11 @@
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { SetDomainFirst } from "@/components/SetDomainFirst";
 import type { CheckoutGuide } from "@/lib/checkoutGuide";
 import { Page, PageTitle, Tiles, Section } from "@/components/dashboard/Page";
 import { StatTile } from "@/components/dashboard/StatTile";
 import type { CheckResult } from "@/lib/checks/dns";
+import { siteUnreachable } from "@/components/onboarding/checkRows";
 import { siteHost } from "@/lib/onboarding";
 import type { DayPoint } from "@/lib/analytics";
 import { CodeBlock } from "@/components/onboarding/CodeBlock";
@@ -54,15 +56,17 @@ export function TrackingStatus({
   checkAgain: () => Promise<void>;
 }) {
   const live = script.ok || clickedRecently;
+  const unreachable = !live && siteUnreachable(script.detail);
+  const site = siteHost(merchant.websiteUrl);
   return (
     <Page>
-      <PageTitle title="Tracking" subtitle={merchant.domain} />
+      <PageTitle title="Tracking" />
 
       <Tiles>
         <StatTile
           label="Script"
-          value={live ? "Live" : "Not found"}
-          hint={live ? `on ${siteHost(merchant.websiteUrl)}` : `Looking on ${siteHost(merchant.websiteUrl)}`}
+          value={live ? "Live" : unreachable ? "Can't load your site" : "Not found"}
+          hint={`on ${site}`}
           tone={live ? "success" : "warning"}
         />
         <StatTile
@@ -73,6 +77,15 @@ export function TrackingStatus({
         <StatTile label="Last click" value={lastClickAt ? formatDate(lastClickAt) : "None yet"} />
         <StatTile label="First sale" value={verifiedAt ? formatDate(verifiedAt) : "Not yet"} />
       </Tiles>
+
+      {unreachable && (
+        <Link
+          className="w-fit cursor-pointer text-[13px] underline"
+          href={`/dashboard/products/${merchant.slug}/settings#websiteUrl`}
+        >
+          Check the website in Settings
+        </Link>
+      )}
 
       <Section title="Script tag">
         <p className="mb-2 text-[13px] text-muted-foreground">

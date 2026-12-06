@@ -24,18 +24,18 @@ describe("validateProductInput", () => {
   it("rejects a domain containing a protocol", () => {
     expect(
       validateProductInput({ ...validInput, domain: "https://affiliates.instantgradient.com" })
-    ).toBe("Domain must be a bare hostname (no https://, no path)");
+    ).toBe("Enter the subdomain only, like partners.example.com.");
   });
 
   it("rejects a domain containing a path", () => {
     expect(
       validateProductInput({ ...validInput, domain: "affiliates.instantgradient.com/foo" })
-    ).toBe("Domain must be a bare hostname (no https://, no path)");
+    ).toBe("Enter the subdomain only, like partners.example.com.");
   });
 
   it("rejects a website URL without a scheme", () => {
     expect(validateProductInput({ ...validInput, websiteUrl: "example.com" })).toBe(
-      "Website URL must be a full address starting with http:// or https://"
+      "Enter your website, like yoursite.com"
     );
   });
 
@@ -51,7 +51,7 @@ describe("validateProductInput", () => {
         { ...validInput, domain: "supaffi.example.com" },
         "supaffi.example.com"
       )
-    ).toBe("That domain serves this Supaffi instance.");
+    ).toBe("Supaffi itself uses that address. Pick another one.");
   });
 
   it("compares against the Instance domain after normalizing, not before", () => {
@@ -60,7 +60,7 @@ describe("validateProductInput", () => {
         { ...validInput, domain: "  Supaffi.Example.COM " },
         "supaffi.example.com"
       )
-    ).toBe("That domain serves this Supaffi instance.");
+    ).toBe("Supaffi itself uses that address. Pick another one.");
   });
 
   it("allows any other domain when an Instance domain is set", () => {
@@ -81,7 +81,7 @@ describe("validateProductInput", () => {
       vi.unstubAllEnvs();
     });
 
-    const HOSTNAME_ERROR = "Domain must be a full hostname, like partners.example.com";
+    const HOSTNAME_ERROR = "Enter a full subdomain, like partners.example.com.";
 
     it.each([
       "affiliates.instantgradient.com",
@@ -121,7 +121,7 @@ describe("validateProductInput", () => {
     it("still refuses the Instance's own domain", () => {
       vi.stubEnv("NODE_ENV", "production");
       expect(validateProductInput({ ...validInput, domain: "supaffi.example.com" }, "supaffi.example.com")).toBe(
-        "That domain serves this Supaffi instance."
+        "Supaffi itself uses that address. Pick another one."
       );
     });
   });

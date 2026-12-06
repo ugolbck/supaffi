@@ -31,7 +31,7 @@ const DETAIL = {
   certNotIssued: "Being set up",
   nothingAnswered: "Nothing answered",
   // src/lib/payments/stripe/keyCheck.ts
-  stripeUnreachable: "Could not reach Stripe",
+  stripeUnreachable: "Could not reach Stripe. Try again.",
   // src/lib/checks/script.ts
   scriptMissing: "Not found on example.com",
   siteUnreachable: "Could not load the site",

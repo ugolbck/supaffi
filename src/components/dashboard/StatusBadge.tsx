@@ -18,9 +18,9 @@ const STATUS_STYLES: Record<CommissionStatus, string> = {
 const STATUS_LABELS: Record<CommissionStatus, string> = {
   PENDING: "Pending",
   PAYABLE: "Payable",
-  FLAGGED: "Flagged",
+  FLAGGED: "To review",
   PAID: "Paid",
-  VOIDED: "Voided",
+  VOIDED: "Cancelled",
 };
 
 /** A commission's state, the same badge on every owner screen that lists one. */

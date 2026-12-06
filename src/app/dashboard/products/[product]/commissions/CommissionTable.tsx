@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/table";
 import { Coins } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/EmptyState";
+import { ClearFiltersButton } from "@/components/dashboard/ClearFiltersButton";
+import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 import { cn } from "@/lib/utils";
 import type { CommissionStatus } from "@/lib/commission";
@@ -46,24 +48,38 @@ export function CommissionTable({
   rows,
   selectedId,
   filtered,
+  tabbed = false,
+  trackingHref = null,
 }: {
   rows: LedgerRow[];
   /** The commission the sheet is open on, if any. */
   selectedId: string | null;
-  /** Whether a tab or a filter is narrowing the view, which changes what empty means. */
+  /** Whether a filter is narrowing the view, which changes what empty means. */
   filtered: boolean;
+  /** Whether a tab other than All is open. */
+  tabbed?: boolean;
+  /** The Tracking page, while no sale has confirmed tracking works. */
+  trackingHref?: string | null;
 }) {
   if (rows.length === 0) {
     // The card is flush, so an empty state brings the padding the rows carry.
     return (
       <div className="flex h-full flex-col">
         {filtered ? (
-          <EmptyState icon={<Coins />} title="Nothing matches" body="Widen the filters to see more." />
+          <EmptyState icon={<Coins />} title="Nothing matches" action={<ClearFiltersButton keep={["status"]} />} />
+        ) : tabbed ? (
+          <EmptyState icon={<Coins />} title="Nothing here" />
         ) : (
           <EmptyState
             icon={<Coins />}
             title="No commissions yet"
-            body="The first referred sale shows up here the moment it is paid."
+            action={
+              trackingHref && (
+                <Button variant="outline" size="sm" className="cursor-pointer" render={<Link href={trackingHref} />}>
+                  Check tracking
+                </Button>
+              )
+            }
           />
         )}
       </div>
@@ -98,7 +114,7 @@ export function CommissionTable({
               data-state={row.id === selectedId ? "selected" : undefined}
               className={cn(
                 "relative border-neutral-200 hover:bg-neutral-50 data-[state=selected]:bg-accent-50",
-                // Muted throughout, not only on the badge: a voided sale is
+                // Muted throughout, not only on the badge: a cancelled sale is
                 // the least important row on the screen and should read that
                 // way before the eye reaches the status column.
                 voided && "text-muted-foreground"

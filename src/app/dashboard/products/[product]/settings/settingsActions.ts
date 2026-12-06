@@ -8,6 +8,8 @@ import {
   deleteMerchant,
   connectPaymentProvider,
   getMerchantForOwner,
+  getIntegrationStatus,
+  ImportRunningError,
   type ProductRef,
 } from "@/lib/merchant";
 import { validateProductInput, normalizeDomain, normalizeWebsiteUrl } from "@/lib/productValidation";
@@ -18,6 +20,8 @@ import { proveDomain } from "@/lib/domainProof";
 import { stripeKeyWorks } from "@/lib/payments/stripe/keyCheck";
 import { connectPolarToken } from "@/lib/payments/polar/connectToken";
 import { upgradeMerchantWebhookEvents } from "@/lib/payments/stripe/endpointUpkeep";
+import { connectStripeKey } from "@/lib/payments/stripe/connectKey";
+import { isLocalDomain } from "@/lib/url";
 import { paymentProviderFor } from "@/lib/payments";
 
 /**
@@ -89,6 +93,13 @@ export async function verifyDomainAction(product: ProductRef): Promise<void> {
   redirect(ownership?.webhook === "manual" ? `${target}&webhook=manual` : target);
 }
 
+/** "Check now" under the subdomain's lights: lands back with them re-run. */
+export async function recheckDnsAction(product: ProductRef): Promise<void> {
+  const ownerId = await requireOwner();
+  if (!(await getMerchantForOwner(ownerId, product.id))) redirect("/dashboard");
+  redirect(settings(product.slug, "dns"));
+}
+
 export async function replaceStripeKeyAction(
   product: ProductRef,
   _prev: { error: string },
@@ -98,6 +109,16 @@ export async function replaceStripeKeyAction(
   const key = String(formData.get("value") ?? "").trim();
   const check = await stripeKeyWorks(key);
   if (!check.ok) return { error: check.detail };
+  const merchant = await getMerchantForOwner(ownerId, product.id);
+  if (!merchant) redirect("/dashboard");
+  // Connecting with no webhook yet: the endpoint is created the way
+  // onboarding does it, or the key would be stored and no sale would arrive.
+  const { webhook } = await getIntegrationStatus(ownerId, product.id);
+  if (!webhook && merchant.domain && !isLocalDomain(merchant.domain)) {
+    const result = await connectStripeKey(ownerId, { id: product.id, name: merchant.name, domain: merchant.domain }, key);
+    if (result.error !== null) return { error: result.error };
+    redirect(settings(product.slug, "payments"));
+  }
   await connectPaymentProvider(ownerId, product.id, { secretKey: key });
   // A new key is the fix for a key that could not update the endpoint, so
   // the upgrade runs again now rather than leaving the light red until the
@@ -138,14 +159,25 @@ export async function replaceWebhookSecretAction(
   redirect(settings(product.slug, "payments"));
 }
 
-export async function deleteProductAction(product: ProductRef, formData: FormData): Promise<void> {
+export async function deleteProductAction(
+  product: ProductRef,
+  _prev: { error: string },
+  formData: FormData
+): Promise<{ error: string }> {
   const ownerId = await requireOwner();
   const merchant = await getMerchantForOwner(ownerId, product.id);
   if (!merchant) redirect("/dashboard");
   // Typing the name is the confirmation. A dialog button alone is one
   // misclick from a year of commission history.
-  if (String(formData.get("confirm") ?? "") !== merchant.name) redirect(settings(product.slug));
-  await deleteMerchant(ownerId, product.id);
+  if (String(formData.get("confirm") ?? "") !== merchant.name) {
+    return { error: "Type the product's name exactly to delete it." };
+  }
+  try {
+    await deleteMerchant(ownerId, product.id);
+  } catch (err) {
+    if (err instanceof ImportRunningError) return { error: err.message };
+    throw err;
+  }
   revalidatePath("/dashboard", "layout");
   redirect("/dashboard");
 }

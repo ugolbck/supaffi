@@ -13,6 +13,7 @@ import {
   type CommissionStatus,
 } from "@/lib/commission";
 import { getOwedTotals, type CurrencyTotal } from "@/lib/analytics";
+import { getTrackingStatus } from "@/lib/tracking";
 import { payableShortfalls, shortfallKey, type Shortfall } from "@/lib/payoutMinimum";
 import { alreadyPaidNote, refusalText, skippedNote } from "@/lib/payoutNotices";
 import { formatMoney, money, moneyHint, formatDate } from "@/lib/format";
@@ -37,7 +38,7 @@ import { CommissionSheet, type SheetCommission } from "./CommissionSheet";
 const TABS: { label: string; status: CommissionStatus | null }[] = [
   { label: "All", status: null },
   { label: "Payable", status: "PAYABLE" },
-  { label: "Flagged", status: "FLAGGED" },
+  { label: "To review", status: "FLAGGED" },
   { label: "Paid", status: "PAID" },
 ];
 
@@ -72,23 +73,23 @@ function stateLabel(row: CommissionRow, shortfalls: Map<string, Shortfall>): str
       return "Ready to pay";
     }
     case "FLAGGED":
-      return flagReasonText(row.flagReason)?.title ?? "Flagged for review";
+      return flagReasonText(row.flagReason)?.title ?? "To review";
     case "PAID":
       return row.paidAt ? `Paid ${formatDate(row.paidAt)}` : "Paid";
     case "VOIDED": {
       const cause = voidReasonText(row.voidReason, "owner");
       const when = row.voidedAt ? formatDate(row.voidedAt) : null;
       if (cause && when) return `${cause} · ${when}`;
-      return cause ?? (when ? `Voided ${when}` : "Voided");
+      return cause ?? (when ? `Cancelled ${when}` : "Cancelled");
     }
   }
 }
 
 // A payment reference is worth following, so it is a link into the payment
 // provider's dashboard when the provider has one for it.
-function referenceFor(provider: PaymentProviderAdapter, ref: string | null): { text: string; href: string | null } | null {
+function referenceFor(provider: PaymentProviderAdapter, ref: string | null): { provider: string; href: string | null } | null {
   if (!ref) return null;
-  return { text: ref, href: provider.paymentUrl(ref) };
+  return { provider: provider.name, href: provider.paymentUrl(ref) };
 }
 
 function amountText(totals: CurrencyTotal[]): string {
@@ -130,10 +131,6 @@ export default async function CommissionsPage({
   };
   const page = Math.max(1, Math.floor(Number(query.page)) || 1);
 
-  // Taken before any commission is read. Mark paid compares it with when a
-  // refund voided a shown row, so it has to be no later than the read.
-  const renderedAt = new Date().toISOString();
-
   // Owed and payable now come from the same helper the overview uses, so the
   // two screens cannot disagree.
   const [{ rows, total }, options, { owed, payableNow }, shortfalls] = await Promise.all([
@@ -152,9 +149,14 @@ export default async function CommissionsPage({
     redirect(`${base}/commissions${corrected === "?" ? "" : corrected}`);
   }
 
-  const anyFilterActive = Boolean(
-    filters.status || filters.affiliateId || filters.currency || filters.query
-  );
+  // The tab is where you are, not a filter: Clear leaves it alone.
+  const anyFilterActive = Boolean(filters.affiliateId || filters.currency || filters.query);
+
+  // Only an empty ledger with nothing narrowing it asks after tracking.
+  const trackingConfirmed =
+    total === 0 && !filters.status && !anyFilterActive
+      ? (await getTrackingStatus(merchant.id)) === "verified"
+      : true;
 
   // Every href keeps what is already on and changes one thing, so switching
   // tab does not silently drop the affiliate you picked. The selected
@@ -198,12 +200,17 @@ export default async function CommissionsPage({
         status: selected.status,
         disputed: selected.disputed,
         amount: formatMoney(selected.amount, selected.currency),
-        payTotal: selected.amount,
         // Only carried when it actually differs, so the sheet can tell "was
         // reduced" from "was always this" with a single null check.
         grossAmount:
           selected.grossAmount && selected.grossAmount !== selected.amount
             ? formatMoney(selected.grossAmount, selected.currency)
+            : null,
+        sale: selected.saleAmount ? formatMoney(selected.saleAmount, selected.currency) : null,
+        // Paid from the affiliate's row on Payouts, on the tab it waits on.
+        payHref:
+          selected.status === "PAYABLE"
+            ? `${base}/payouts${shortfalls.has(shortfallKey(selected.affiliateId, selected.currency)) ? "?tab=below" : ""}#payout-${selected.affiliateId}-${selected.currency}`
             : null,
         affiliate: selected.affiliateName ?? selected.affiliateEmail,
         affiliateEmail: selected.affiliateEmail,
@@ -285,6 +292,8 @@ export default async function CommissionsPage({
           rows={ledgerRows}
           selectedId={selected?.id ?? null}
           filtered={anyFilterActive}
+          tabbed={filters.status !== null}
+          trackingHref={trackingConfirmed ? null : `${base}/tracking`}
         />
       </Section>
 
@@ -300,7 +309,6 @@ export default async function CommissionsPage({
           commission={sheetCommission}
           product={{ id: merchant.id, slug: merchant.slug }}
           listHref={listHref}
-          renderedAt={renderedAt}
         />
       )}
     </Page>

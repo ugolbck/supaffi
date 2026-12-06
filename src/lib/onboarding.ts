@@ -289,13 +289,15 @@ export function backToDashboardHref(
 
 /**
  * Where to drop someone who left partway: the first step whose data is not
- * stored. Null once there is nothing left to set up, which is the caller's
- * cue to send them to the finished screen rather than back into the flow.
+ * stored. With everything stored but onboarding not finished, the Tracking
+ * step, which holds the Finish button: the product dashboard sends an
+ * unfinished product back here, so answering null would bounce between the
+ * two. Null only once onboarding is finished.
  */
 export function resumeStep(setup: ProductSetup, onboardingCompletedAt: Date | null): StepId | null {
   const ids = stepIds().filter((id) => id !== "product");
   for (const id of ids) {
     if (!stored(id, setup, onboardingCompletedAt)) return id;
   }
-  return null;
+  return onboardingCompletedAt ? null : "tracking";
 }

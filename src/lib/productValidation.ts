@@ -68,26 +68,26 @@ export function validateProductInput(
   if (!input.name.trim()) return "Name is required";
 
   const domain = normalizeDomain(input.domain);
-  if (!domain) return "Domain is required";
+  if (!domain) return "Enter a subdomain.";
   if (domain.includes("://") || domain.includes("/") || /\s/.test(domain)) {
-    return "Domain must be a bare hostname (no https://, no path)";
+    return "Enter the subdomain only, like partners.example.com.";
   }
   // A product is served on a public name. localhost and the like are allowed
   // outside production only, where a product shares the developer's machine.
   if (!isPublicHostname(domain) && !(process.env.NODE_ENV !== "production" && isLocalDomain(domain))) {
-    return "Domain must be a full hostname, like partners.example.com";
+    return "Enter a full subdomain, like partners.example.com.";
   }
   // A Merchant on this domain would be served by the named Caddy site block
   // that exists to serve the admin dashboard, taking over the Owner's own
   // login. Enforced here rather than in each action because create and edit
   // share this validator.
   if (instanceDomain && domain === instanceDomain) {
-    return "That domain serves this Supaffi instance.";
+    return "Supaffi itself uses that address. Pick another one.";
   }
-  if (isReservedDomain(domain)) return "That domain is reserved.";
+  if (isReservedDomain(domain)) return "That address is reserved. Pick another one.";
 
   if (!isValidWebsiteUrl(input.websiteUrl)) {
-    return "Website URL must be a full address starting with http:// or https://";
+    return "Enter your website, like yoursite.com";
   }
 
   return null;

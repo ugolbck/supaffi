@@ -77,7 +77,7 @@ describe("the certificate row", () => {
 
   it("carries the one line explaining that it happens on its own", () => {
     const rows = dnsCheckRows({ resolves: ok, https: ok, certificate: no("Being set up") });
-    expect(rows.find((r) => r.id === "cert")?.info).toContain("nothing for you to do");
+    expect(rows.find((r) => r.id === "cert")?.info).toContain("Happens on its own");
   });
 
   it("passes once the certificate is there", () => {

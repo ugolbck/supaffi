@@ -41,7 +41,7 @@ type PolarDiscount = {
   metadata?: Record<string, unknown>;
 };
 
-const UNREACHABLE: PromoFailure = { ok: false, error: "Polar could not be reached. Try again." };
+const UNREACHABLE: PromoFailure = { ok: false, error: "Polar could not be reached. Try again.", reason: "unreachable" };
 
 function connection(merchant: PromoMerchant): PolarConnection {
   if (!merchant.paymentKeyEnc) throw new Error("Polar is not connected for this Merchant");
@@ -143,7 +143,7 @@ export const polarPromoCodes: PromoCodeAdapter = {
       return { ok: true, label: polarDiscountLabel(discount) };
     } catch (err) {
       if (isPolarApiError(err) && err.status === 404) return { ok: false, error: "That discount can no longer be used" };
-      if (lacks(err)) return { ok: false, error: "Your Polar token can't read discounts." };
+      if (lacks(err)) return { ok: false, error: "Your Polar token can't read discounts.", keyLacksPermission: true };
       return UNREACHABLE;
     }
   },
@@ -170,7 +170,7 @@ export const polarPromoCodes: PromoCodeAdapter = {
       // Polar refuses a code another discount of the organization uses, with
       // a validation error. Asking first says "taken" plainly.
       const found = await existing(polar, code, affiliateId);
-      if (found === "taken") return { ok: false, error: "That code is taken" };
+      if (found === "taken") return { ok: false, error: "That code is taken", reason: "taken" };
       if (found) return { ok: true, ref: found.own.id, code: found.own.code ?? code };
     } catch (err) {
       if (isPolarApiError(err) && err.status === 404) return { ok: false, error: "The program's discount no longer exists in Polar" };
@@ -206,9 +206,13 @@ export const polarPromoCodes: PromoCodeAdapter = {
       // something else about the discount Polar will not take.
       if (isPolarApiError(err) && err.status === 422) {
         const found = await existing(polar, code, affiliateId).catch(() => null);
-        if (found === "taken") return { ok: false, error: "That code is taken" };
+        if (found === "taken") return { ok: false, error: "That code is taken", reason: "taken" };
         if (found) return { ok: true, ref: found.own.id, code: found.own.code ?? code };
-        return { ok: false, error: "Polar refused that code. Try another, or check the program's discount in Polar." };
+        return {
+          ok: false,
+          error: "Polar refused that code. Try another, or check the program's discount in Polar.",
+          reason: "refused",
+        };
       }
       return UNREACHABLE;
     }

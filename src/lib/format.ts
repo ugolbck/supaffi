@@ -108,7 +108,7 @@ export function initials(name: string): string {
 
 /**
  * A program's terms as one short line, for the affiliate who earns under them:
- * "30% for 12 months · 60-day cookie · 30-day hold".
+ * "30% for 12 months · sales up to 60 days after a click · payable after 30 days".
  */
 export function termsLine(terms: {
   rate: number;
@@ -122,7 +122,13 @@ export function termsLine(terms: {
     terms.durationType === "ONE_TIME"
       ? `${rate} of the first payment`
       : terms.durationType === "FIXED_MONTHS"
-        ? `${rate} for ${terms.durationMonths ?? 0} months`
+        ? `${rate} of every payment for ${terms.durationMonths ?? 0} ${terms.durationMonths === 1 ? "month" : "months"}`
         : `${rate} of every payment`;
-  return [earning, `${terms.attributionWindowDays}-day cookie`, `${terms.holdingPeriodDays}-day hold`].join(" · ");
+  return [
+    earning,
+    `sales up to ${terms.attributionWindowDays} ${terms.attributionWindowDays === 1 ? "day" : "days"} after a click`,
+    terms.holdingPeriodDays === 0
+      ? "payable right away"
+      : `payable after ${terms.holdingPeriodDays} ${terms.holdingPeriodDays === 1 ? "day" : "days"}`,
+  ].join(" · ");
 }

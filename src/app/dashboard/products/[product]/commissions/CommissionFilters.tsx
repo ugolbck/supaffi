@@ -94,6 +94,12 @@ export function CommissionFilters({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [draft, setDraft] = useState(query);
+  // A search cleared or changed by a link, not by this box, shows here too.
+  const [shown, setShown] = useState(query);
+  if (query !== shown) {
+    setShown(query);
+    setDraft(query);
+  }
 
   function push(changes: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams.toString());
@@ -154,7 +160,9 @@ export function CommissionFilters({
           className="cursor-pointer text-muted-foreground"
           onClick={() => {
             setDraft("");
-            router.push(pathname);
+            // The tab stays: it is where you are, not a filter.
+            const status = searchParams.get("status");
+            router.push(status ? `${pathname}?status=${encodeURIComponent(status)}` : pathname);
           }}
         >
           <X />

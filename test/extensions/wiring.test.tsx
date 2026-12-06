@@ -213,7 +213,7 @@ describe("account.sections and instance.showInfo", () => {
   it("show the instance panel and nothing extra by default", async () => {
     const { default: Account } = await import("@/app/dashboard/account/page");
     const html = renderToStaticMarkup((await Account()) as ReactElement);
-    expect(html).toContain("This instance");
+    expect(html).toContain("Update check");
 
     const { updateCheckEnabled } = await import("@/lib/version");
     expect(updateCheckEnabled()).toBe(process.env.SUPAFFI_UPDATE_CHECK?.trim().toLowerCase() !== "off");
@@ -227,7 +227,7 @@ describe("account.sections and instance.showInfo", () => {
     const { default: Account } = await import("@/app/dashboard/account/page");
     const html = renderToStaticMarkup((await Account()) as ReactElement);
     expect(html).toContain("Extra section");
-    expect(html).not.toContain("This instance");
+    expect(html).not.toContain("Update check");
 
     const { updateCheckEnabled } = await import("@/lib/version");
     expect(updateCheckEnabled()).toBe(false);
@@ -283,8 +283,8 @@ describe("domains.reserved", () => {
   it("refuses a listed domain and every name under it when set", async () => {
     install({}, { domains: { reserved: ["example.com"] } });
     const { validateProductInput } = await import("@/lib/productValidation");
-    expect(validateProductInput(input("example.com"))).toBe("That domain is reserved.");
-    expect(validateProductInput(input("affiliates.example.com"))).toBe("That domain is reserved.");
+    expect(validateProductInput(input("example.com"))).toBe("That address is reserved. Pick another one.");
+    expect(validateProductInput(input("affiliates.example.com"))).toBe("That address is reserved. Pick another one.");
     expect(validateProductInput(input("notexample.com"))).toBeNull();
   });
 });
@@ -313,6 +313,7 @@ describe("owners.canUse", () => {
     deleteProduct: async () =>
       (await import("@/app/dashboard/products/[product]/settings/settingsActions")).deleteProductAction(
         product,
+        { error: "" },
         form({ confirm: "Acme" })
       ),
     payout: async () =>

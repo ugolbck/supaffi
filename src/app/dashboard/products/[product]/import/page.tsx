@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireOwner } from "@/app/requireOwner";
 import { getMerchantForOwnerBySlug } from "@/lib/merchant";
 import { listProgramsForMerchant } from "@/lib/program";
+import { productMail } from "@/lib/mail";
 import { importFetched, latestImport } from "@/lib/import/jobs";
 import { previewImport } from "@/lib/import/preview";
 import { IMPORT_SOURCES, type ImportSourceKey, type ImportSummary } from "@/lib/import/types";
@@ -82,7 +83,9 @@ export default async function ImportPage({
 
   if (job.status === "DONE") {
     const s = job.summary as unknown as ImportSummary;
-    const invited = query.invited === "off" ? "Email is off for this product. Turn it on in Settings first." : query.invited ? `${formatCount(Number(query.invited))} invited.` : null;
+    const invited = query.invited && query.invited !== "off" ? `${formatCount(Number(query.invited))} invited.` : null;
+    const mailOn = (await productMail(merchant.id)) !== null;
+    const productHref = `/dashboard/products/${merchant.slug}`;
     return (
       <Page>
         <PageTitle title="Import" subtitle={`Imported from ${label}`} />
@@ -100,15 +103,29 @@ export default async function ImportPage({
         </Section>
         <div className="flex max-w-lg flex-col gap-2">
           <p className="text-sm text-muted-foreground">
-            Affiliates were not emailed. Invite them once your site runs this product&apos;s tracking script.
+            Affiliates were not emailed. Invite them once your site runs this product&apos;s{" "}
+            <Link className="cursor-pointer underline" href={`${productHref}/tracking`}>
+              tracking script
+            </Link>
+            .
           </p>
           {invited && <p className="text-[13px] text-muted-foreground">{invited}</p>}
           <div className="flex gap-2">
-            <form action={inviteAction.bind(null, productRef)}>
-              <Button type="submit" className="cursor-pointer">
-                Invite affiliates to set a password
+            {invited ? (
+              <Button className="cursor-pointer" render={<Link href={`${productHref}/affiliates`} />}>
+                Go to affiliates
               </Button>
-            </form>
+            ) : mailOn ? (
+              <form action={inviteAction.bind(null, productRef)}>
+                <Button type="submit" className="cursor-pointer">
+                  Invite affiliates
+                </Button>
+              </form>
+            ) : (
+              <Button className="cursor-pointer" render={<Link href={`${productHref}/settings#email`} />}>
+                Set up email to invite
+              </Button>
+            )}
             <Button variant="ghost" className="cursor-pointer" render={<Link href="?new=1" />}>
               Import again
             </Button>
@@ -129,7 +146,7 @@ export default async function ImportPage({
 
   return (
     <Page>
-      <PageTitle title="Import" subtitle={`Read from ${label}. Nothing is written yet.`} />
+      <PageTitle title="Import" subtitle={`Read from ${label}. Nothing imported yet.`} />
       {job.status === "FAILED" && job.error && <p className="text-[13px] text-status-warning">{job.error}</p>}
       <form action={confirmImportAction.bind(null, productRef, job.id)} className="flex max-w-lg flex-col gap-5">
         <Section title="What comes over">

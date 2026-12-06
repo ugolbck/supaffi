@@ -95,7 +95,19 @@ export function AffiliateSheet({
   listHref: string;
 }) {
   const router = useRouter();
-  // The trigger shows a program name rather than the cuid the form submits.
+  const [changingProgram, startProgramChange] = useTransition();
+  // Controlled, so a save that fails can put the saved program back.
+  const [programId, setProgramId] = useState(affiliate.programId);
+  const [programError, setProgramError] = useState("");
+  // Another affiliate, or a save that landed: the select follows the server.
+  const savedProgram = `${affiliate.id}:${affiliate.programId}`;
+  const [shownProgram, setShownProgram] = useState(savedProgram);
+  if (shownProgram !== savedProgram) {
+    setShownProgram(savedProgram);
+    setProgramId(affiliate.programId);
+    setProgramError("");
+  }
+  // The trigger shows a program name rather than the cuid it saves.
   const programNames = Object.fromEntries(programs.map((p) => [p.id, p.name]));
 
   return (
@@ -115,23 +127,44 @@ export function AffiliateSheet({
 
         <div className="flex flex-col gap-6 px-4 pb-4">
           <Field title="Program">
-            <form action={changeProgramAction.bind(null, product, affiliate.id)} className="flex gap-2">
-              <Select name="programId" items={programNames} defaultValue={affiliate.programId}>
-                <SelectTrigger className="min-w-0 flex-1 cursor-pointer data-[size=default]:h-9" aria-label="Program">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {programs.map((p) => (
-                    <SelectItem key={p.id} value={p.id} className="cursor-pointer">
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button type="submit" size="lg" variant="secondary" className="cursor-pointer">
-                Change
-              </Button>
-            </form>
+            {/* Saved on pick: one choice, nothing else to fill in first. */}
+            <Select
+              items={programNames}
+              value={programId}
+              disabled={changingProgram}
+              onValueChange={(value) => {
+                if (typeof value !== "string" || value === programId) return;
+                const previous = programId;
+                setProgramId(value);
+                setProgramError("");
+                const form = new FormData();
+                form.set("programId", value);
+                startProgramChange(async () => {
+                  try {
+                    await changeProgramAction(product, affiliate.id, form);
+                  } catch {
+                    setProgramId(previous);
+                    setProgramError("Could not change the program. Try again.");
+                  }
+                });
+              }}
+            >
+              <SelectTrigger className="w-full min-w-0 cursor-pointer data-[size=default]:h-9" aria-label="Program">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {programs.map((p) => (
+                  <SelectItem key={p.id} value={p.id} className="cursor-pointer">
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {programError && (
+              <p role="alert" className="text-xs text-status-danger">
+                {programError}
+              </p>
+            )}
           </Field>
 
           <Field
@@ -176,10 +209,20 @@ export function AffiliateSheet({
           </Field>
 
           <Field
-            title="Payout"
+            title="Pay to"
             value={
               <span className="max-w-60 text-right break-words">
-                {affiliate.payoutDetails ?? <span className="text-muted-foreground">Not given yet</span>}
+                {affiliate.payoutDetails ?? (
+                  <>
+                    <span className="text-muted-foreground">Not added yet</span>{" "}
+                    <a
+                      href={`mailto:${encodeURIComponent(affiliate.email)}?subject=${encodeURIComponent("Your payout details")}`}
+                      className="cursor-pointer font-medium underline underline-offset-[3px]"
+                    >
+                      Ask for details
+                    </a>
+                  </>
+                )}
               </span>
             }
           />
@@ -197,7 +240,9 @@ export function AffiliateSheet({
               {affiliate.links.map((l) => (
                 <li key={l.url} className="flex items-baseline justify-between gap-3">
                   <code className="truncate font-mono text-xs">{l.url}</code>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{l.clicks} clicks</span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {l.clicks} {l.clicks === 1 ? "click" : "clicks"}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -214,7 +259,17 @@ export function AffiliateSheet({
           )}
 
           <div className="flex flex-col gap-2">
-            <p className="text-sm font-medium">Commissions</p>
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-sm font-medium">Commissions</p>
+              {affiliate.commissions.length > 0 && (
+                <Link
+                  href={`/dashboard/products/${product.slug}/commissions?affiliate=${affiliate.id}`}
+                  className="cursor-pointer text-xs text-muted-foreground underline-offset-[3px] hover:text-foreground hover:underline"
+                >
+                  View all
+                </Link>
+              )}
+            </div>
             <ul className="flex flex-col gap-1 text-sm">
               {affiliate.commissions.length === 0 && (
                 <li className="text-muted-foreground">None yet</li>
@@ -309,7 +364,7 @@ function PasswordLink({
           Create password link
         </Button>
       )}
-      {link && <p className="text-xs text-muted-foreground">Works once, for 3 days. Send it to them yourself.</p>}
+      {link && <p className="text-xs text-muted-foreground">Works once, for 3 days.</p>}
       {error && <p className="text-xs text-status-danger">{error}</p>}
     </Field>
   );

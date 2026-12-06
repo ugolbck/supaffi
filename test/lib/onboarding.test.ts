@@ -172,8 +172,13 @@ describe("resumeStep", () => {
     // no webhook is a local instance, and nothing further to ask for.
     expect(resumeStep(setup({ paymentKeyStored: true, webhookSecretStored: false }), null)).toBe("terms");
   });
-  it("lands on the link when everything is stored but the owner never saw it", () => {
-    expect(resumeStep(setup({ paymentsConnected: true, paymentKeyStored: true, webhookSecretStored: true, firstProgramSlug: "standard", trackingStatus: "awaiting-sale" }), null)).toBeNull();
+  it("lands on Tracking when everything is stored but onboarding was never finished", () => {
+    // The product dashboard sends an unfinished product here, so null would
+    // send it straight back to the dashboard: a redirect loop.
+    expect(resumeStep(setup({ paymentsConnected: true, paymentKeyStored: true, webhookSecretStored: true, firstProgramSlug: "standard", trackingStatus: "awaiting-sale" }), null)).toBe("tracking");
+  });
+  it("is null once onboarding is finished", () => {
+    expect(resumeStep(setup({ paymentsConnected: true, paymentKeyStored: true, webhookSecretStored: true, firstProgramSlug: "standard", trackingStatus: "awaiting-sale" }), new Date())).toBeNull();
   });
 });
 

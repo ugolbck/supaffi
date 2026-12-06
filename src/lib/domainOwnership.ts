@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { staticExt } from "@/extensions/static";
 import { isLocalDomain } from "@/lib/url";
+import { formatDate } from "@/lib/format";
 import { resolveTxtAuthoritative, type CheckResult } from "@/lib/checks/dns";
 
 // Proof that an Owner controls their product's domain, required only when
@@ -79,7 +80,8 @@ export async function claimDomain(
 
   const held = await tx.releasedDomain.findUnique({ where: { domain } });
   if (held && held.ownerId !== ownerId && Date.now() - held.releasedAt.getTime() < DOMAIN_HOLD_DAYS * DAY_MS) {
-    throw new DomainClaimError("That domain is not available yet. Try again in a few days.");
+    const freesUp = new Date(held.releasedAt.getTime() + DOMAIN_HOLD_DAYS * DAY_MS);
+    throw new DomainClaimError(`That subdomain is not available yet. Try again on ${formatDate(freesUp)}.`);
   }
 
   const waiting = await tx.merchant.count({

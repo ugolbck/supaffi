@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import { completeSetup } from "./completeSetup";
 
 const initialState = { error: "" };
@@ -27,7 +28,7 @@ export function SetupForm() {
       <CardHeader>
         <CardTitle className="text-xl">Set up Supaffi</CardTitle>
         <CardDescription>
-          Create the owner account. This can only be done once.
+          Create your owner account.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -49,7 +50,7 @@ export function SetupForm() {
               onChange={(e) => setSetupToken(e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              Printed in this instance&apos;s logs at startup.
+              In the server logs.
             </p>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -71,8 +72,9 @@ export function SetupForm() {
               type="password"
               name="password"
               autoComplete="new-password"
+              placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
               required
-              minLength={12}
+              minLength={MIN_PASSWORD_LENGTH}
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -83,7 +85,7 @@ export function SetupForm() {
               name="confirmPassword"
               autoComplete="new-password"
               required
-              minLength={12}
+              minLength={MIN_PASSWORD_LENGTH}
             />
           </div>
           <Button type="submit" className="mt-1 cursor-pointer" disabled={pending}>

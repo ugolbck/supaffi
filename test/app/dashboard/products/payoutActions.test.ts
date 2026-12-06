@@ -63,7 +63,7 @@ describe("markPayoutsPaidAction", () => {
   });
 
   it("turns the first refusal into a code next to what was still recorded", async () => {
-    markMock.mockResolvedValue({ ...NOTHING, payouts: 1, error: "A payout covers one affiliate and one currency at a time" });
+    markMock.mockResolvedValue({ ...NOTHING, payouts: 1, error: "Select commissions for one affiliate in one currency." });
     expect(await target()).toBe(`${BASE}?error=mixed&paid=1`);
   });
 

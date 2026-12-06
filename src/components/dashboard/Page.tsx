@@ -39,6 +39,7 @@ export function Section({
   scroll = false,
   fill = false,
   flush = false,
+  id,
   className,
   children,
 }: {
@@ -49,11 +50,14 @@ export function Section({
   fill?: boolean;
   /** Body runs to the card's edge: a list or a table brings its own row padding. */
   flush?: boolean;
+  /** An anchor other pages link to. */
+  id?: string;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <section
+      id={id}
       className={cn(
         "flex flex-col rounded-(--radius) border border-border bg-elevated",
         (scroll || fill) && "min-h-0 flex-1",

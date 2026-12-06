@@ -167,6 +167,7 @@ describe("promo codes", () => {
     expect(await addPromoCode(ownerId, merchantId, aliceId, "ALICE20")).toEqual({
       ok: false,
       error: "Stripe could not be reached. Try again.",
+      reason: "unreachable",
     });
   });
 
@@ -366,20 +367,20 @@ describe("promo codes", () => {
     it("refuses a name Stripe already has, without creating anything", async () => {
       found({ id: "promo_other", code: "ALICE20" });
 
-      expect(await claimPromoCode(aliceId, "ALICE20")).toEqual({ ok: false, error: "That code is taken" });
+      expect(await claimPromoCode(aliceId, "ALICE20")).toEqual({ ok: false, error: "That code is taken", reason: "taken" });
       expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
     });
 
     it("refuses a name that is not 3 to 20 letters or numbers", async () => {
-      expect(await claimPromoCode(aliceId, "A1")).toEqual({ ok: false, error: "Use 3 to 20 letters or numbers" });
-      expect(await claimPromoCode(aliceId, "ALICE-20")).toEqual({ ok: false, error: "Use 3 to 20 letters or numbers" });
+      expect(await claimPromoCode(aliceId, "A1")).toEqual({ ok: false, error: "Use 3 to 20 letters or numbers", reason: "format" });
+      expect(await claimPromoCode(aliceId, "ALICE-20")).toEqual({ ok: false, error: "Use 3 to 20 letters or numbers", reason: "format" });
       expect(stripeStub.promotionCodes.list).not.toHaveBeenCalled();
     });
 
     it("gives one live code per affiliate", async () => {
       await claimPromoCode(aliceId, "ALICE20");
 
-      expect(await claimPromoCode(aliceId, "ALICE30")).toEqual({ ok: false, error: "There is already a code" });
+      expect(await claimPromoCode(aliceId, "ALICE30")).toEqual({ ok: false, error: "There is already a code", reason: "hasCode" });
       expect(stripeStub.promotionCodes.create).toHaveBeenCalledTimes(1);
     });
 
@@ -428,7 +429,7 @@ describe("promo codes", () => {
       await turnOffPromoCode(ownerId, merchantId, aliceId, code.id);
 
       expect(await promoCodeOffer(aliceId)).toMatchObject({ kind: "claim", suggested: first.suggested.slice(0, -"20".length) });
-      expect(await claimPromoCode(aliceId, first.suggested.toLowerCase())).toEqual({ ok: false, error: "That code is taken" });
+      expect(await claimPromoCode(aliceId, first.suggested.toLowerCase())).toEqual({ ok: false, error: "That code is taken", reason: "taken" });
     });
 
     it("leaves an issued code on when Stripe cannot turn it off", async () => {
@@ -439,6 +440,7 @@ describe("promo codes", () => {
       expect(await turnOffPromoCode(ownerId, merchantId, aliceId, code.id)).toEqual({
         ok: false,
         error: "Stripe could not be reached. Try again.",
+        reason: "unreachable",
       });
       expect((await db.affiliatePromoCode.findFirstOrThrow()).disabledAt).toBeNull();
     });

@@ -25,8 +25,7 @@ export function Welcome({
           <X className="size-4" />
         </Button>
       </form>
-      <p className="text-sm font-medium">Your program is live.</p>
-      <p className="text-sm text-muted-foreground">Nobody has joined yet. Share your link, then come back here.</p>
+      <p className="text-sm font-medium">Share your signup link</p>
       <code className="break-all font-mono text-xs">{link}</code>
       <div className="flex gap-2">
         <CopyLinkButton link={link} size="sm" label="Copy link" />

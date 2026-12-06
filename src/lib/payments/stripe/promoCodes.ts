@@ -2,7 +2,7 @@ import type Stripe from "stripe";
 import { formatMoney } from "@/lib/format";
 import { minorUnitsToMajor } from "@/lib/money";
 import type { CouponList } from "@/lib/coupon";
-import type { PromoCodeAdapter, PromoMerchant } from "@/lib/payments/types";
+import type { PromoCodeAdapter, PromoFailure, PromoMerchant } from "@/lib/payments/types";
 import { stripeClientFor } from "@/lib/payments/stripe/client";
 
 /**
@@ -80,13 +80,13 @@ export async function listCoupons(stripe: Stripe): Promise<CouponList> {
 export async function couponById(
   stripe: Stripe,
   couponId: string
-): Promise<{ ok: true; label: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; label: string } | PromoFailure> {
   try {
     const coupon = await stripe.coupons.retrieve(couponId);
     if (!coupon.valid) return { ok: false, error: "That coupon can no longer be used" };
     return { ok: true, label: discountLabel(coupon) };
   } catch (err) {
-    if (stripeKeyLacksPermission(err)) return { ok: false, error: "Your Stripe key can't read coupons." };
+    if (stripeKeyLacksPermission(err)) return { ok: false, error: "Your Stripe key can't read coupons.", keyLacksPermission: true };
     return { ok: false, error: "Stripe could not be reached. Try again." };
   }
 }
@@ -116,7 +116,7 @@ async function lookUp(stripe: Stripe, code: string): Promise<Lookup> {
   return { kind: "one", code: list.data[0] };
 }
 
-const UNREACHABLE = { ok: false, error: "Stripe could not be reached. Try again." } as const;
+const UNREACHABLE = { ok: false, error: "Stripe could not be reached. Try again.", reason: "unreachable" } as const;
 
 function client(merchant: PromoMerchant): Stripe {
   return stripeClientFor(merchant);
@@ -161,7 +161,7 @@ export const stripePromoCodes: PromoCodeAdapter = {
     if (existing.kind === "one" && existing.code.metadata?.supaffi_affiliate_id === affiliateId) {
       return { ok: true, ref: existing.code.id, code: existing.code.code };
     }
-    if (existing.kind !== "none") return { ok: false, error: "That code is taken" };
+    if (existing.kind !== "none") return { ok: false, error: "That code is taken", reason: "taken" };
 
     try {
       const created = await stripe.promotionCodes.create(

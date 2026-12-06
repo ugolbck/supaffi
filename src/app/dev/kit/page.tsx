@@ -438,8 +438,8 @@ function SubdomainScreen({ provider }: { provider: "cloudflare" | null }) {
   return (
     <StepShell
       step={{ index: 2, total: 6 }}
-      title="Point a subdomain here"
-      lede="Your affiliate program lives on its own address, on your domain."
+      title="Choose your affiliate address"
+      lede="Affiliates sign up and log in at this address."
       action={<Button size="lg">Continue</Button>}
     >
       <TaskCard>
@@ -498,7 +498,7 @@ function TrackingScreen() {
         prompt={aiPrompt(SCRIPT)}
       />
       <StepLabel>
-        Then, wherever you create the Stripe checkout session.
+        Then add this where your server creates the Stripe checkout session.
       </StepLabel>
       <CodeBlock
         title="Checkout session"
@@ -652,7 +652,6 @@ const D_SHEETS: Record<string, SheetCommission> = {
     id: "c4",
     status: "FLAGGED",
     amount: "310.00 GBP",
-    payTotal: "310.00",
     grossAmount: null,
     affiliate: "sarah@nw.example",
     affiliateEmail: "sarah@nw.example",
@@ -667,7 +666,7 @@ const D_SHEETS: Record<string, SheetCommission> = {
     clickLabel: "7 Sept 2026",
     linkLabel: "sarah · /pricing",
     reference: {
-      text: "pi_3QvJkL0cXtIWjm0A",
+      provider: "Stripe",
       href: "https://dashboard.stripe.com",
     },
   },
@@ -675,7 +674,6 @@ const D_SHEETS: Record<string, SheetCommission> = {
     id: "c8",
     status: "FLAGGED",
     amount: "58.00 USD",
-    payTotal: "58.00",
     grossAmount: null,
     affiliate: "Ines Okonkwo",
     affiliateEmail: "ines@okonkwo.example",
@@ -688,7 +686,7 @@ const D_SHEETS: Record<string, SheetCommission> = {
     clickLabel: "6 Sept 2026",
     linkLabel: "ines · /pricing",
     reference: {
-      text: "pi_3QyMnO5fAzMYpr3D",
+      provider: "Stripe",
       href: "https://dashboard.stripe.com",
     },
   },
@@ -696,7 +694,6 @@ const D_SHEETS: Record<string, SheetCommission> = {
     id: "c6",
     status: "VOIDED",
     amount: "148.00 EUR",
-    payTotal: "148.00",
     grossAmount: null,
     affiliate: "Marguerite Vandenbroucke-Delacroix",
     affiliateEmail: "marguerite@vandenbroucke-delacroix.example",
@@ -709,7 +706,7 @@ const D_SHEETS: Record<string, SheetCommission> = {
     clickLabel: "26 Aug 2026",
     linkLabel: "margue · /",
     reference: {
-      text: "pi_3QtHiJ9bWsHVil9Z",
+      provider: "Stripe",
       href: "https://dashboard.stripe.com",
     },
   },
@@ -717,7 +714,6 @@ const D_SHEETS: Record<string, SheetCommission> = {
     id: "c3",
     status: "PENDING",
     amount: "96.00 EUR",
-    payTotal: "96.00",
     grossAmount: "120.00 EUR",
     affiliate: "Tobias Lindqvist",
     affiliateEmail: "tobias@lindqvist.example",
@@ -729,13 +725,12 @@ const D_SHEETS: Record<string, SheetCommission> = {
     stateLabel: "Reduced, part of the sale was refunded",
     clickLabel: "6 Sept 2026",
     linkLabel: "tobias · /pricing",
-    reference: { text: "pi_3QwKlM1dYuJXkn1B", href: null },
+    reference: { provider: "Stripe", href: null },
   },
   "paid-confirmed": {
     id: "c9",
     status: "PAID",
     amount: "140.00 USD",
-    payTotal: "140.00",
     grossAmount: null,
     affiliate: "sarah@nw.example",
     affiliateEmail: "sarah@nw.example",
@@ -747,7 +742,7 @@ const D_SHEETS: Record<string, SheetCommission> = {
     stateLabel: "Paid 5 Sept 2026",
     clickLabel: "2 Aug 2026",
     linkLabel: "sarah · /pricing",
-    reference: { text: "in_1QzNoP6gBaNZqs4E", href: "https://dashboard.stripe.com" },
+    reference: { provider: "Stripe", href: "https://dashboard.stripe.com" },
     selfReferralConfirmed: true,
   },
 };
@@ -760,7 +755,6 @@ function DCommissionSheetDemo({ which }: { which: keyof typeof D_SHEETS }) {
         commission={D_SHEETS[which]}
         product={{ id: "m1", slug: "instantgradient" }}
         listHref="#"
-        renderedAt="2026-09-14T12:00:00.000Z"
       />
     </>
   );
@@ -1015,7 +1009,7 @@ function EOverview({ recurring = true, claim = false }: { recurring?: boolean; c
   return (
     <OverviewScreen
       referralUrl="https://instantgradient.com/?via=sarah"
-      terms="30% for 12 months · 60-day cookie · 30-day hold"
+      terms="30% of every payment for 12 months · sales up to 60 days after a click · payable after 30 days"
       promoCode={
         claim
           ? { kind: "claim", suggested: "SARAH20", discountLabel: "20% off for 3 months", throughLinks: false, replacesOff: false }
@@ -1038,6 +1032,7 @@ function EOverview({ recurring = true, claim = false }: { recurring?: boolean; c
       paid={[{ currency: "usd", total: "980.00" }]}
       referrals={{ total: 41, active: 31 }}
       recurring={recurring}
+      payoutDetailsMissing={false}
     />
   );
 }

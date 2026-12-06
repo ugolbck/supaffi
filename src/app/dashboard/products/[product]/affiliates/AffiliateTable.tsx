@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Pencil, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EmptyState } from "@/components/dashboard/EmptyState";
+import { ClearFiltersButton } from "@/components/dashboard/ClearFiltersButton";
 
 /**
  * The list. A row is a link to `?affiliate=<id>` with the current filters kept,
@@ -62,12 +63,11 @@ export function AffiliateTable({
     return (
       <div className="flex h-full flex-col">
         {filtered ? (
-          <EmptyState icon={<Users />} title="Nothing matches" body="Widen the filters to see more." />
+          <EmptyState icon={<Users />} title="Nothing matches" action={<ClearFiltersButton />} />
         ) : (
           <EmptyState
             icon={<Users />}
-            title="Nobody has signed up yet"
-            body="Share the signup link and whoever joins shows up here."
+            title="No affiliates yet"
             action={emptyAction}
           />
         )}
@@ -128,14 +128,9 @@ export function AffiliateTable({
               )}
             </TableCell>
             <TableCell className="text-right whitespace-nowrap tabular-nums">
-              <span className="inline-flex items-center justify-end gap-1">
+              <span className="inline-flex items-center justify-end gap-1.5">
                 {row.rate}
-                {row.rateIsOverride && (
-                  <>
-                    <Pencil className="size-3 text-muted-foreground" />
-                    <span className="sr-only">Overrides the program default</span>
-                  </>
-                )}
+                {row.rateIsOverride && <span className="text-xs text-muted-foreground">custom</span>}
               </span>
             </TableCell>
             <TableCell className="text-right text-sm whitespace-nowrap text-muted-foreground tabular-nums">

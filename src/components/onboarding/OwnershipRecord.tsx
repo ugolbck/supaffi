@@ -10,7 +10,7 @@ import { RecordTable } from "./RecordTable";
 export function OwnershipRecordTitle() {
   return (
     <>
-      Add this <Term tip="A text entry in your DNS. This one proves the domain is yours.">TXT record</Term> to verify it
+      Add this <Term tip="Proves the domain is yours.">TXT record</Term>
     </>
   );
 }

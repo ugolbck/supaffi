@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { requireAffiliate } from "@/app/affiliates/requireAffiliate";
 import { getAffiliateMetrics, pickCurrency, rangeFromQuery, type CurrencyTotal } from "@/lib/analytics";
-import { listAffiliateCommissions, referralCounts } from "@/lib/affiliate";
+import { getAffiliatePayoutDetails, listAffiliateCommissions, referralCounts } from "@/lib/affiliate";
 import { listLinksWithStats, linkUrl } from "@/lib/affiliateLink";
 import { termsLine } from "@/lib/format";
 import { promoCodeOffer } from "@/lib/promoCode";
@@ -45,7 +45,7 @@ export default async function AffiliateOverviewPage({
   const query = await searchParams;
   const range = rangeFromQuery(query.range);
 
-  const [metrics, links, commissions, referrals, program, promoCode] = await Promise.all([
+  const [metrics, links, commissions, referrals, program, promoCode, payoutDetails] = await Promise.all([
     getAffiliateMetrics(affiliateId, range),
     listLinksWithStats(affiliateId),
     listAffiliateCommissions(affiliateId, { page: 1, pageSize: RECENT_COMMISSIONS }),
@@ -68,6 +68,7 @@ export default async function AffiliateOverviewPage({
       },
     }),
     promoCodeOffer(affiliateId),
+    getAffiliatePayoutDetails(affiliateId),
   ]);
 
   // The signup link: the one the merchant's own dashboard shows and the one in
@@ -105,6 +106,7 @@ export default async function AffiliateOverviewPage({
       paid={metrics.paid}
       referrals={referrals}
       recurring={referrals.total > 0}
+      payoutDetailsMissing={payoutDetails === null}
     />
   );
 }

@@ -15,7 +15,7 @@ export type TokenCheck = (CheckResult & { ok: false }) | { ok: true; detail: str
  */
 export async function polarTokenWorks(token: string): Promise<TokenCheck> {
   if (!token.startsWith("polar_oat_")) {
-    return { ok: false, detail: "That is not a Polar organization access token" };
+    return { ok: false, detail: "That is not a Polar access token. It starts with polar_oat_." };
   }
   for (const sandbox of [false, true]) {
     try {
@@ -26,10 +26,10 @@ export async function polarTokenWorks(token: string): Promise<TokenCheck> {
       if (isPolarApiError(err) && err.status === 403) {
         return { ok: false, detail: "The token is missing a scope. It needs webhooks:read and webhooks:write." };
       }
-      return { ok: false, detail: "Could not reach Polar" };
+      return { ok: false, detail: "Could not reach Polar. Try again." };
     }
   }
-  return { ok: false, detail: "Polar says this token is not valid" };
+  return { ok: false, detail: "Polar does not accept this token. Check you copied all of it." };
 }
 
 export type PolarEndpointResult =
@@ -55,8 +55,8 @@ export async function createPolarWebhookEndpoint(connection: PolarConnection, ur
     return { ok: true, id: endpoint.id, secret: endpoint.secret };
   } catch (err) {
     if (isPolarApiError(err) && err.status === 403) return { ok: false, detail: "That token cannot create webhook endpoints." };
-    if (isPolarApiError(err) && err.status === 422) return { ok: false, detail: "Polar rejected that address." };
-    return { ok: false, detail: "Polar could not be reached." };
+    if (isPolarApiError(err) && err.status === 422) return { ok: false, detail: "Polar would not accept this product's subdomain. Check it in Settings." };
+    return { ok: false, detail: "Could not reach Polar. Try again." };
   }
 }
 

@@ -69,6 +69,23 @@ export async function connectPaymentProvider(
   });
 }
 
+/**
+ * Switches the payment provider while nothing from the current one is stored.
+ * Once a key or a signing secret is saved, every payment reference belongs to
+ * that provider, so the switch is refused by the update matching no row.
+ */
+export async function setPaymentProvider(
+  ownerId: string,
+  merchantId: string,
+  paymentProvider: PaymentProvider
+): Promise<boolean> {
+  const { count } = await db.merchant.updateMany({
+    where: { id: merchantId, ownerId, paymentKeyEnc: null, webhookSecretEnc: null },
+    data: { paymentProvider },
+  });
+  return count > 0;
+}
+
 // Which integrations are live, without ever handing the ciphertext to a
 // caller that only needs to render a checkmark.
 //
@@ -284,6 +301,14 @@ export async function getMerchantByDomain(
  * a year of commission history with it. Explicit here, behind the ownership
  * check, is the only place that should be able to do this.
  */
+/** Refuses a delete while an import is still writing into the product. */
+export class ImportRunningError extends Error {
+  constructor() {
+    super("An import is still running. Delete the product once it finishes.");
+    this.name = "ImportRunningError";
+  }
+}
+
 export async function deleteMerchant(ownerId: string, merchantId: string): Promise<void> {
   await assertOwnsMerchant(ownerId, merchantId);
   const affiliates = { affiliate: { merchantId } };
@@ -292,7 +317,7 @@ export async function deleteMerchant(ownerId: string, merchantId: string): Promi
     where: { merchantId, status: { in: ["FETCHING", "IMPORTING"] } },
     select: { id: true },
   });
-  if (importing) throw new Error("An import is running on this product. Delete it once the import is done.");
+  if (importing) throw new ImportRunningError();
   await db.$transaction(
     async (tx) => {
       const { domain, domainVerifiedAt, previousDomain } = await tx.merchant.findUniqueOrThrow({

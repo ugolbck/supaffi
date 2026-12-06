@@ -36,6 +36,12 @@ export function AffiliateFilters({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [draft, setDraft] = useState(query);
+  // A search cleared or changed by a link, not by this box, shows here too.
+  const [shown, setShown] = useState(query);
+  if (query !== shown) {
+    setShown(query);
+    setDraft(query);
+  }
 
   const current = programs.find((p) => p.slug === programSlug);
 
