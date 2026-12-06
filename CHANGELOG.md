@@ -8,30 +8,48 @@ below is not decoration.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.12.0
 
 ### Added
 
+- MCP server: connect Claude, ChatGPT, Cursor or Claude Code to Supaffi at
+  your own address (/api/mcp). Claude and ChatGPT sign in and ask you to
+  approve them. Claude Code and Cursor use a key made under MCP server, shown
+  once with a ready-to-paste setup. Every connection is Read or Read & write,
+  and can be revoked.
+  - With Read, an assistant can see products, programs, affiliates, links,
+    promo codes, commissions with why each is held, payouts due and paid,
+    reports with attributed revenue, and top and quiet affiliates.
+  - With Read & write, it can also create and edit programs, invite people,
+    move affiliates between programs, set their rate, add links and promo
+    codes, and approve, void or confirm flagged commissions.
+  - It cannot mark payouts paid, approve affiliates or see payout account
+    details.
+- Program invites. Invite someone to a program from the Affiliates page, an
+  invite-only program's card, or an assistant. The email names the product
+  and its website and lists the terms. The link works for 14 days, also for
+  a program whose signup is closed. With email off, you get the link to send
+  yourself.
 - A discount for the referred customer. A program with a discount can apply
-  it through affiliate links: a visitor from an affiliate's link gets that
-  affiliate's code filled in on your Stripe Payment Links and Polar checkout
-  links. Supaffi makes the code for an affiliate who never had one.
-  Checkouts built in code read the code from a cookie; the AI prompt on the
+  it automatically. A visitor from an affiliate's link gets that affiliate's
+  code filled in on Stripe Payment Links and Polar checkout links, and
+  Supaffi makes the code for an affiliate who never had one. A checkout
+  built in code reads the code from a cookie, and the AI prompt on the
   tracking page says how. Off until you turn it on in a program.
-- MCP server: connect Claude, ChatGPT, Cursor or Claude Code to Supaffi
-  over MCP, at your own address (/api/mcp). Claude and ChatGPT sign in and ask
-  you to approve them; Claude Code and Cursor use a key made under AI
-  connection. Keys are Read or Read & write, shown once, and
-  revocable. An assistant can read products, programs, affiliates, links,
-  promo codes, commissions with why each is held, payouts due and paid,
-  reports with attributed revenue, top and quiet affiliates. With a read and
-  change key it can create and edit programs, invite people to a program,
-  move affiliates between programs, set their rate, add links and promo codes, and approve,
-  void or confirm flagged commissions. It cannot mark payouts paid.
-- Invite someone to a program from the Affiliates page, or through the AI
-  connection. They get an email with the terms and a link to join, even to a
-  program whose signup is closed, and sign up there with their own password.
-  With email off, you get the link to send yourself.
+
+### Changed
+
+- The dashboard opens on your first live product. The All products page is
+  gone. The product menu lists every product.
+- Clearer wording:
+  - Program cards say "Time to buy", "Paid after" and "Customers get 20% off
+    for 3 months", and the discount is no longer cut off.
+  - The invited signup page says who invited you, and its terms match the
+    program.
+  - An invite to an email that already has an account opens the login page.
+  - Sidebar badges only count what needs you.
+- The upgrade adds tables for MCP server keys and a link discount setting on
+  programs. Going back to an earlier version afterwards is not supported.
 
 ## 0.11.0
 
