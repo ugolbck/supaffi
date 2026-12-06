@@ -12,6 +12,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A discount for the referred customer. A program with a discount can apply
+  it through affiliate links: a visitor from an affiliate's link gets that
+  affiliate's code filled in on your Stripe Payment Links and Polar checkout
+  links. Supaffi makes the code for an affiliate who never had one.
+  Checkouts built in code read the code from a cookie; the AI prompt on the
+  tracking page says how. Off until you turn it on in a program.
 - MCP server: connect Claude, ChatGPT, Cursor or Claude Code to Supaffi
   over MCP, at your own address (/api/mcp). Claude and ChatGPT sign in and ask
   you to approve them; Claude Code and Cursor use a key made under AI

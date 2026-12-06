@@ -59,7 +59,7 @@ describe("validateProgramInput", () => {
 
   it("rejects a non-positive holdingPeriodDays", () => {
     expect(validateProgramInput({ ...validInput, holdingPeriodDays: "-1" }).error).toBe(
-      "Hold before paying must be a whole number of days, at least 1"
+      "Paid after must be a whole number of days, at least 1"
     );
   });
 });
