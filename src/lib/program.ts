@@ -4,6 +4,7 @@ import type { CommissionDurationType } from "@prisma/client";
 import { uniqueSlug } from "@/lib/slug";
 import type { CouponList } from "@/lib/coupon";
 import { paymentProviderFor } from "@/lib/payments";
+import { decrypt } from "@/lib/crypto";
 
 export type ProgramInput = {
   name: string;
@@ -35,6 +36,19 @@ export async function couponsForProgramForm(ownerId: string, merchantId: string)
   const codes = merchant && paymentProviderFor(merchant).promoCodes;
   if (!merchant?.paymentKeyEnc || !codes) return null;
   return codes.listDiscounts(merchant);
+}
+
+/**
+ * Whether the product's Stripe key is a test one, so a link into Stripe's
+ * dashboard opens test mode, where that key's coupons live.
+ */
+export async function stripeTestMode(ownerId: string, merchantId: string): Promise<boolean> {
+  const merchant = await db.merchant.findFirst({
+    where: { id: merchantId, ownerId },
+    select: { paymentProvider: true, paymentKeyEnc: true },
+  });
+  if (merchant?.paymentProvider !== "STRIPE" || !merchant.paymentKeyEnc) return false;
+  return /^(sk|rk)_test_/.test(decrypt(merchant.paymentKeyEnc));
 }
 
 /**

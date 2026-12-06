@@ -20,6 +20,7 @@ export function ProgramCard({
   holdingDays,
   affiliateCount,
   affiliatesHref,
+  inviteHref,
   discount,
   throughLinks = false,
   signupLink,
@@ -35,6 +36,8 @@ export function ProgramCard({
   affiliateCount: number;
   /** The Affiliates page filtered to this program. */
   affiliatesHref?: string;
+  /** Where an invite-only program's Invite button goes. */
+  inviteHref?: string;
   /** What a customer gets with an affiliate's code, "20% off for 3 months". Null: no codes. */
   discount?: string | null;
   /** Whether the discount is applied through affiliate links. */
@@ -89,7 +92,14 @@ export function ProgramCard({
           {signupLink ? (
             <CopyLinkButton link={signupLink} size="sm" label="Copy signup link" />
           ) : (
-            unlinked ?? <span className="px-2 text-sm text-muted-foreground">Invite only</span>
+            unlinked ??
+            (inviteHref ? (
+              <Button variant="secondary" size="sm" className="cursor-pointer" render={<Link href={inviteHref} />}>
+                Invite
+              </Button>
+            ) : (
+              <span className="px-2 text-sm text-muted-foreground">Invite only</span>
+            ))
           )}
           <Button variant="ghost" size="sm" render={<Link href={editHref} />}>
             <Pencil />
