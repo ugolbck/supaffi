@@ -267,7 +267,7 @@ export type MarkPaidResult =
   | { error: string };
 
 /** The refusal for bound input no page could have produced. */
-const REFUSED = "The ledger refused that payout.";
+const REFUSED = "That payout was not recorded. Reload the page and try again.";
 
 /** Every amount a page renders is `Decimal.toFixed(2)` of a positive commission. */
 const TWO_DECIMALS = /^\d+\.\d{2}$/;
@@ -281,7 +281,7 @@ const TWO_DECIMALS = /^\d+\.\d{2}$/;
  */
 const MAX_PAGE_AGE_MS = 60 * 60 * 1000;
 export const STALE_PAGE =
-  "That payout was not recorded because the page was over an hour old. Check the amounts and pay again.";
+  "That payout was not recorded because the page was over an hour old. Check the amounts and mark them paid again.";
 
 /** The voids a refund or a lost chargeback writes, as opposed to the Owner's own. */
 const REFUND_VOID_REASONS: readonly string[] = ["refund", "chargeback"];
@@ -471,7 +471,7 @@ export async function markCommissionsPaid(
     if (rows.length !== ids.length) return { error: REFUSED };
 
     if (new Set(rows.map((row) => row.affiliateId)).size > 1 || new Set(rows.map((row) => row.currency)).size > 1) {
-      return { error: "A payout covers one affiliate and one currency at a time" };
+      return { error: "Select commissions for one affiliate in one currency." };
     }
 
     const asStored: string[] = [];

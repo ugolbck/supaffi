@@ -79,6 +79,9 @@ export default async function ProductOverviewPage({
   // not counted.
   const currency = pickCurrency(metrics.currencies, query.currency);
   const payableTotal = payable.filter((g) => !g.shortfall).reduce((n, g) => n + g.commissionIds.length, 0);
+  // Affiliates to pay, one per affiliate and currency, as Payouts and the
+  // sidebar count them.
+  const toPay = payable.filter((g) => !g.shortfall).length;
   const empty = metrics.clicks === 0 && metrics.signups === 0 && setup.affiliateCount === 0;
 
   const signupLink = setup.firstProgramSlug && merchant.domain
@@ -100,9 +103,9 @@ export default async function ProductOverviewPage({
     range === "all" ? undefined : { percent: change(now, before ?? 0), against };
 
   const attention = [
-    payableTotal > 0 && {
+    toPay > 0 && {
       icon: Wallet,
-      title: payableTotal === 1 ? "1 commission is payable" : `${formatCount(payableTotal)} commissions are payable`,
+      title: toPay === 1 ? "1 affiliate to pay" : `${formatCount(toPay)} affiliates to pay`,
       detail: "Pay them and mark them paid",
       href: `/dashboard/products/${merchant.slug}/payouts`,
     },
@@ -112,7 +115,7 @@ export default async function ProductOverviewPage({
         metrics.flagged === 1
           ? "1 commission looks like a self referral"
           : `${formatCount(metrics.flagged)} commissions look like self referrals`,
-      detail: "Confirm or dismiss each one",
+      detail: "Approve each one or confirm the self referral",
       href: `/dashboard/products/${merchant.slug}/commissions?status=FLAGGED`,
       urgent: true,
     },
@@ -144,7 +147,7 @@ export default async function ProductOverviewPage({
         />
         <StatTile
           label="Revenue"
-          value={currency ? formatMoney(revenueNow, currency) : "0.00"}
+          value={currency ? formatMoney(revenueNow, currency) : "0"}
           series={currency ? metrics.series.map((d) => d.amounts[currency]?.gross ?? 0) : undefined}
           delta={currency ? delta(revenueNow, revenueBefore) : undefined}
         />
@@ -190,12 +193,16 @@ export default async function ProductOverviewPage({
 
       {empty && (
         <Section>
-          <div className="flex items-center gap-3 text-sm">
-            <Light result={{ ok: setup.trackingStatus !== "not-started", detail: "" }} label="Tracking" />
+          {/* Amber until a sale came through, as in the sidebar. */}
+          <Link
+            href={`/dashboard/products/${merchant.slug}/tracking`}
+            className="flex w-fit cursor-pointer items-center gap-3 text-sm hover:underline"
+          >
+            <Light result={{ ok: setup.trackingStatus === "verified", detail: "" }} label="Tracking" />
             <span className="text-muted-foreground">
               {setup.trackingStatus === "not-started" ? "no clicks yet" : "waiting for a first sale"}
             </span>
-          </div>
+          </Link>
         </Section>
       )}
     </Page>

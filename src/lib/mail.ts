@@ -163,17 +163,17 @@ function failedToConnect(err: unknown): boolean {
 export function mailErrorText(err: unknown, settings: Pick<SmtpSettings, "host" | "port">): string {
   if (err instanceof PrivateAddressError) return "That mail server is on a private network. Use its public address.";
   const { code, responseCode } = (err ?? {}) as { code?: string; responseCode?: number };
-  if (code === "EAUTH" || responseCode === 535) return "The server refused the username or password.";
+  if (code === "EAUTH" || responseCode === 535) return "The mail server refused the username or password. Check them and try again.";
   if (code === "ESOCKET" && /certificate|SSL|TLS/i.test(String((err as Error).message))) {
     return `Could not start a secure connection with ${settings.host}. Check the port.`;
   }
   if (code === "ECONNECTION" || code === "ETIMEDOUT" || code === "ESOCKET" || code === "EDNS") {
-    return `Could not reach ${settings.host} on port ${settings.port}.`;
+    return `Could not reach ${settings.host} on port ${settings.port}. Check the server address and port.`;
   }
   if (code === "EENVELOPE" || responseCode === 550 || responseCode === 553 || responseCode === 554) {
-    return "The server refused to send from that address.";
+    return "The mail server won't send from that address. Use one your provider allows.";
   }
-  return "The email could not be sent.";
+  return "The email could not be sent. Check the mail settings and send a test.";
 }
 
 export type MailSettingsInput = { host: string; port: string; user: string; password: string; from: string };

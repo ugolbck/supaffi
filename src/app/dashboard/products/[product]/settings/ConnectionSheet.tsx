@@ -28,7 +28,7 @@ export function ConnectionSheet({
   settingsHref,
 }: {
   title: string;
-  lede: string;
+  lede?: string;
   createLabel: string;
   createUrl: string;
   fieldLabel: string;
@@ -48,7 +48,7 @@ export function ConnectionSheet({
       <SheetContent className="w-[420px] overflow-y-auto data-[side=right]:sm:max-w-[420px]">
         <SheetHeader className="pr-12">
           <SheetTitle>{title}</SheetTitle>
-          <SheetDescription>{lede}</SheetDescription>
+          {lede && <SheetDescription>{lede}</SheetDescription>}
         </SheetHeader>
         <div className="flex flex-col gap-5 px-4 pb-6">
           <Button

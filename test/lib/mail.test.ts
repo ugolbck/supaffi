@@ -91,7 +91,7 @@ describe("mail settings", () => {
     const refused = Object.assign(new Error("Invalid login"), { code: "EAUTH", responseCode: 535 });
 
     expect(await connectMail(owner.id, merchant.id, INPUT, async () => Promise.reject(refused))).toEqual({
-      error: "The server refused the username or password.",
+      error: "The mail server refused the username or password. Check them and try again.",
     });
     expect(await mailStatus(owner.id, merchant.id)).toBeNull();
   });
@@ -137,8 +137,8 @@ describe("mail settings", () => {
 
   it("puts errors in words an owner can act on", () => {
     const server = { host: "smtp.x.com", port: 587 };
-    expect(mailErrorText(Object.assign(new Error(), { code: "ETIMEDOUT" }), server)).toBe("Could not reach smtp.x.com on port 587.");
-    expect(mailErrorText(Object.assign(new Error(), { responseCode: 554 }), server)).toBe("The server refused to send from that address.");
+    expect(mailErrorText(Object.assign(new Error(), { code: "ETIMEDOUT" }), server)).toBe("Could not reach smtp.x.com on port 587. Check the server address and port.");
+    expect(mailErrorText(Object.assign(new Error(), { responseCode: 554 }), server)).toBe("The mail server won't send from that address. Use one your provider allows.");
   });
 
   it("keeps names from starting a new header, and escapes what goes into HTML", () => {
@@ -212,7 +212,7 @@ describe("sending", () => {
     await sendDueEmails(down);
     row = await db.email.findUniqueOrThrow({ where: { id: email.id } });
     expect(row.status).toBe("FAILED");
-    expect((await mailStatus(merchant.ownerId, merchant.id))?.failure?.message).toBe("Could not reach smtp.x.com on port 587.");
+    expect((await mailStatus(merchant.ownerId, merchant.id))?.failure?.message).toBe("Could not reach smtp.x.com on port 587. Check the server address and port.");
 
     await queued(merchant.id);
     await sendDueEmails(vi.fn(async () => {}));

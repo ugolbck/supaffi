@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useState } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -27,17 +27,13 @@ import { deleteProductAction } from "./settingsActions";
 
 export function DeleteProduct({ product, name }: { product: ProductRef; name: string }) {
   const [typed, setTyped] = useState("");
+  const [state, formAction, pending] = useActionState(deleteProductAction.bind(null, product), { error: "" });
   const matches = typed === name;
 
   return (
     <AlertDialog onOpenChange={(open) => !open && setTyped("")}>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-0.5">
-          <p className="text-sm">Delete this product and everything in it</p>
-          <p className="text-sm text-muted-foreground">
-            Affiliates, links, clicks and commissions go with it. There is no undo.
-          </p>
-        </div>
+        <p className="text-sm">Delete this product and everything in it</p>
         <AlertDialogTrigger
           render={<Button variant="destructive" size="sm" className="cursor-pointer" />}
         >
@@ -49,11 +45,16 @@ export function DeleteProduct({ product, name }: { product: ProductRef; name: st
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Every affiliate, link, click and commission on this product is deleted with it.
+            Every affiliate, link, click and commission on this product is deleted with it. This cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <form action={deleteProductAction.bind(null, product)} className="flex flex-col gap-4">
+        <form action={formAction} className="flex flex-col gap-4">
+          {state.error && (
+            <p role="alert" className="text-sm text-status-danger">
+              {state.error}
+            </p>
+          )}
           <div className="flex flex-col gap-2">
             <Label htmlFor="confirm">Type {name} to confirm</Label>
             <Input
@@ -66,7 +67,7 @@ export function DeleteProduct({ product, name }: { product: ProductRef; name: st
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel className="cursor-pointer">Cancel</AlertDialogCancel>
-            <Button type="submit" variant="destructive" className="cursor-pointer" disabled={!matches}>
+            <Button type="submit" variant="destructive" className="cursor-pointer" disabled={!matches || pending}>
               Delete product
             </Button>
           </AlertDialogFooter>

@@ -5,13 +5,13 @@ import { CheckList } from "@/components/onboarding/CheckList";
 import { dnsCheckRows, ownershipCheckRow } from "@/components/onboarding/checkRows";
 import { EditableField } from "@/components/onboarding/EditableField";
 import { OwnershipRecordTable, OwnershipRecordTitle } from "@/components/onboarding/OwnershipRecord";
-import { RecordTable } from "@/components/onboarding/RecordTable";
+import { AddressRecordTable } from "@/components/onboarding/AddressRecord";
 import { StepShell } from "@/components/onboarding/StepShell";
 import { TaskCard, TaskCardHeader, TaskCardSection } from "@/components/onboarding/TaskCard";
 import { detectDnsProvider } from "@/lib/checks/dns";
 import { proveDomain } from "@/lib/domainProof";
 import { cloudflareDnsRecordsUrl } from "@/lib/dnsProviderLinks";
-import { displayStep, dnsRecordName, dnsZone, nextStep, splitSubdomain, stepPath } from "@/lib/onboarding";
+import { displayStep, dnsZone, nextStep, splitSubdomain, stepPath } from "@/lib/onboarding";
 import { isLocalDomain } from "@/lib/url";
 import { isDevInstance } from "@/lib/instanceMode";
 import { AutoRefresh } from "../../AutoRefresh";
@@ -45,8 +45,8 @@ export async function Subdomain({ ctx }: { ctx: Ctx }) {
     return (
       <StepShell
         step={displayStep("subdomain")}
-        title="Point a subdomain here"
-        lede="Your affiliate program lives on its own address, on your domain."
+        title="Choose your affiliate address"
+        lede="Affiliates sign up and log in at this address."
         action={
           <Button size="lg" render={<Link href={stepPath(merchant.slug, next)} />}>
             Continue
@@ -66,14 +66,19 @@ export async function Subdomain({ ctx }: { ctx: Ctx }) {
     proveDomain(ctx.ownerId, merchant.id),
   ]);
   const hostIp = process.env.SUPAFFI_HOST_IP?.trim() || null;
-  const rows = [...(ownership ? [ownershipCheckRow(ownership.result)] : []), ...dnsCheckRows(checks.dns)];
+  // Without the server's address there is no record to add yet, which is not
+  // something the owner got wrong, so the row waits rather than turning red.
+  const dnsRows = dnsCheckRows(checks.dns).map((row) =>
+    !hostIp && row.id === "dns" ? { ...row, state: "pending" as const } : row
+  );
+  const rows = [...(ownership ? [ownershipCheckRow(ownership.result)] : []), ...dnsRows];
   const settled = rows.every((r) => r.state === "ok");
 
   return (
     <StepShell
       step={displayStep("subdomain")}
-      title="Point a subdomain here"
-      lede="Your affiliate program lives on its own address, on your domain."
+      title="Choose your affiliate address"
+      lede="Affiliates sign up and log in at this address."
       action={
         <Button size="lg" render={<Link href={stepPath(merchant.slug, next)} />}>
           Continue
@@ -99,14 +104,7 @@ export async function Subdomain({ ctx }: { ctx: Ctx }) {
           }
         />
         <TaskCardSection>
-          <RecordTable
-            records={[
-              { label: "Type", value: "A", badge: true, copyable: false },
-              { label: "Name", value: dnsRecordName(merchant.domain) },
-              { label: "Value", value: hostIp, missing: "This server's address is not set yet" },
-              { label: "Proxy", value: "Off", copyable: false },
-            ]}
-          />
+          <AddressRecordTable domain={merchant.domain} />
         </TaskCardSection>
         {ownership?.record && (
           <>

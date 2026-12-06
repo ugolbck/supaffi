@@ -75,8 +75,16 @@ export type PromoMerchant = { paymentKeyEnc: string | null; paymentSandbox: bool
 /**
  * A failure says, in the provider's words, what went wrong.
  * `keyLacksPermission` sends the Owner to replace the key, from the form.
+ * `reason` names the failures an affiliate claiming a code is told about, so
+ * their screen never reads the wording meant for the Owner.
  */
-export type PromoFailure = { ok: false; error: string; keyLacksPermission?: true };
+export type PromoFailure = { ok: false; error: string; keyLacksPermission?: true; reason?: PromoFailureReason };
+
+/**
+ * `taken`, `format`, `hasCode` and `refused` (the provider would not take that
+ * code's text) are the affiliate's to fix. `unreachable` passes with time.
+ */
+export type PromoFailureReason = "taken" | "format" | "hasCode" | "refused" | "unreachable";
 
 /**
  * The provider's side of promo codes. A program picks one of the provider's

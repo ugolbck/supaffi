@@ -10,7 +10,7 @@ export type RecordRow = {
   /** Renders as a badge rather than as a value. For the record type. */
   badge?: boolean;
   copyable?: boolean;
-  /** Announced in place of the value when it is null. */
+  /** Shown as plain text in place of the value when it is null. */
   missing?: string;
 };
 
@@ -40,10 +40,12 @@ function Row({ record }: { record: RecordRow }) {
     <div className="group flex h-11 items-center gap-4 px-4 transition-colors duration-100 ease-(--ease-out) hover:bg-neutral-50">
       <dt className="w-18 shrink-0 text-[13px] text-muted-foreground">{record.label}</dt>
       <dd className="flex min-w-0 flex-1 items-center gap-2">
-        {record.value === null ? (
+        {record.value === null && record.missing ? (
+          <span className="text-[13px] text-muted-foreground">{record.missing}</span>
+        ) : record.value === null ? (
           <span
             className="h-3 w-40 animate-pulse rounded-(--radius) bg-neutral-200"
-            aria-label={record.missing ?? "Not available yet"}
+            aria-label="Not available yet"
           />
         ) : record.badge ? (
           <span className="rounded-(--radius) border border-neutral-300 bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] font-medium tracking-wide text-neutral-700 uppercase">

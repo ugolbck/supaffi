@@ -55,7 +55,7 @@ const PROVIDERS: Record<string, Provider> = {
     host: "smtp.resend.com",
     port: "465",
     user: "resend",
-    password: { label: "API key", tip: "Create one in Resend under API Keys. The address you send from must be on a domain verified there." },
+    password: { label: "API key", tip: "Create one in Resend under API Keys." },
   },
   brevo: {
     label: "Brevo",
@@ -69,7 +69,7 @@ const PROVIDERS: Record<string, Provider> = {
     host: "smtp.gmail.com",
     port: "465",
     userLabel: "Gmail address",
-    password: { label: "App password", tip: "Create one at myaccount.google.com/apppasswords. Needs 2-Step Verification on." },
+    password: { label: "App password", tip: "Create one at myaccount.google.com/apppasswords." },
     fromIsUser: true,
   },
   other: { label: "Other", host: "", port: "587", userLabel: "Username", password: { label: "Password" } },
@@ -102,7 +102,7 @@ export function MailSettings({ product, status }: { product: ProductRef; status:
   }, EMPTY);
 
   return (
-    <Section title="Email">
+    <Section title="Email" id="email">
       {status && !editing ? (
         <Connected
           product={product}

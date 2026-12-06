@@ -49,9 +49,11 @@ export function PayoutDetailsForm({
   const [value, setValue] = useState(() => parsePayoutDetails(initial).value);
 
   // From the prop alone: the action revalidates the layout, so `initial`
-  // arrives filled in after a save and the notice goes with it. Saving an
-  // empty field leaves it up next to "Saved", which is the truth.
+  // arrives filled in after a save and the notice goes with it.
   const missing = initial.trim() === "";
+  // Nothing stored and nothing typed: a save would only put "Saved" next to
+  // the warning.
+  const nothingToSave = missing && value.trim() === "";
 
   return (
     <Section
@@ -65,7 +67,7 @@ export function PayoutDetailsForm({
               Saved
             </span>
           )}
-          <Button type="submit" form={formId} size="sm" className="cursor-pointer" disabled={pending}>
+          <Button type="submit" form={formId} size="sm" className="cursor-pointer" disabled={pending || nothingToSave}>
             {pending ? "Saving" : "Save"}
           </Button>
         </div>
@@ -77,7 +79,7 @@ export function PayoutDetailsForm({
             here, where it is fixed, and nowhere else. */}
         {missing && (
           <p className="shrink-0 rounded-(--radius) bg-status-warning-bg px-3 py-2 text-[13px] text-status-warning">
-            Until this is filled in, your merchant has nowhere to send your money.
+            Add how you want to be paid.
           </p>
         )}
         <input type="hidden" name="payoutDetails" value={composePayoutDetails(method, value)} />

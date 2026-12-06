@@ -5,10 +5,10 @@ import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/app/requireOwner";
 import {
   getMerchantForOwner,
-  getWebhookEndpointId,
   updateMerchant,
   connectPaymentProvider,
   markOnboardingComplete,
+  setPaymentProvider,
 } from "@/lib/merchant";
 import { validateProductInput, normalizeDomain, normalizeWebsiteUrl } from "@/lib/productValidation";
 import { instanceDomain } from "@/lib/instance";
@@ -18,8 +18,7 @@ import { stepPath, nextStep, splitSubdomain, rehomeSubdomain, type StepId } from
 import { createProgram, updateProgram, listProgramsForMerchant } from "@/lib/program";
 import { validateProgramInput } from "@/lib/programValidation";
 import { stripeKeyWorks } from "@/lib/payments/stripe/keyCheck";
-import { createWebhookEndpoint } from "@/lib/payments/stripe/webhookEndpoint";
-import { webhookEndpointUrl } from "@/lib/payments/stripe/webhookLink";
+import { connectStripeKey } from "@/lib/payments/stripe/connectKey";
 import { connectPolarToken } from "@/lib/payments/polar/connectToken";
 import { isLocalDomain } from "@/lib/url";
 import { runProductChecks } from "@/lib/checks/product";
@@ -46,7 +45,7 @@ export async function updateSubdomainAction(
   // instance or for an address set by hand, the whole thing is edited.
   const split = splitSubdomain(merchant.domain, merchant.websiteUrl);
   const raw = String(formData.get("value") ?? "").trim();
-  if (!raw) return { error: "This cannot be empty" };
+  if (!raw) return { error: "Enter a subdomain." };
   if (split && !/^[a-z0-9-]+$/i.test(raw)) {
     return { error: "Letters, numbers and dashes only" };
   }
@@ -79,7 +78,7 @@ export async function updateProductNameAction(
   if (!merchant) redirect("/onboarding");
 
   const name = String(formData.get("value") ?? "").trim();
-  if (!merchant.domain) return { error: "Set a domain first" };
+  if (!merchant.domain) return { error: "Set the subdomain first." };
   const error = validateProductInput({ name, domain: merchant.domain, websiteUrl: merchant.websiteUrl }, instanceDomain());
   if (error) return { error };
 
@@ -104,7 +103,7 @@ export async function updateProductWebsiteAction(
   if (!merchant) redirect("/onboarding");
 
   // Rehoming would claim a default address the Owner never chose.
-  if (!merchant.domain) return { error: "Set a domain first" };
+  if (!merchant.domain) return { error: "Set the subdomain first." };
   const websiteUrl = normalizeWebsiteUrl(String(formData.get("value") ?? ""));
   const domain = normalizeDomain(rehomeSubdomain(merchant.domain, merchant.websiteUrl, websiteUrl));
   const error = validateProductInput({ name: merchant.name, domain, websiteUrl }, instanceDomain());
@@ -125,6 +124,20 @@ export async function updateProductWebsiteAction(
   return { error: "", savedAt: Date.now() };
 }
 
+export async function updatePaymentProviderAction(
+  product: { id: string; slug: string },
+  _prev: { error: string },
+  formData: FormData
+): Promise<{ error: string }> {
+  const ownerId = await requireOwner();
+  const provider = formData.get("paymentProvider") === "POLAR" ? "POLAR" : "STRIPE";
+  if (!(await setPaymentProvider(ownerId, product.id, provider))) {
+    return { error: "A key is already saved for this product." };
+  }
+  revalidatePath(stepPath(product.slug, "product"));
+  return { error: "" };
+}
+
 export async function saveStripeKeyAction(
   product: { id: string; slug: string },
   _prev: { error: string },
@@ -141,7 +154,7 @@ export async function saveStripeKeyAction(
   if (!merchant) redirect("/onboarding");
 
   // Stripe would deliver to an address that answers for no product.
-  if (!merchant.domain) return { error: "Set a domain first" };
+  if (!merchant.domain) return { error: "Set the subdomain first." };
 
   // Stripe cannot reach a machine on your desk, so a local instance stores
   // the key alone and the step shows the CLI command that forwards events.
@@ -151,33 +164,9 @@ export async function saveStripeKeyAction(
     return { error: "" };
   }
 
-  // The endpoint is created before anything is stored, with the key the
-  // owner just pasted. A key that cannot create it is refused here, on the
-  // screen with the button that makes a right one, rather than stored and
-  // left for a webhook screen to explain. There is no webhook screen.
-  const existingEndpoint = await getWebhookEndpointId(ownerId, product.id);
-  if (existingEndpoint) {
-    await connectPaymentProvider(ownerId, product.id, { secretKey: key });
-  } else {
-    const created = await createWebhookEndpoint({
-      secretKey: key,
-      url: webhookEndpointUrl(merchant.domain),
-      productName: merchant.name,
-    });
-    if (!created.ok) {
-      return {
-        error:
-          created.reason === "permission"
-            ? "That key cannot create webhooks. Create it from the button above, with every row ticked."
-            : created.detail,
-      };
-    }
-    await connectPaymentProvider(ownerId, product.id, {
-      secretKey: key,
-      webhookSecret: created.secret,
-      webhookEndpointId: created.id,
-    });
-  }
+  // Creates the endpoint before anything is stored. There is no webhook screen.
+  const result = await connectStripeKey(ownerId, { id: product.id, name: merchant.name, domain: merchant.domain }, key);
+  if (result.error !== null) return { error: result.error };
   redirect(stepPath(product.slug, nextStep("payments")!));
 }
 
@@ -265,6 +254,11 @@ export async function finishOnboardingAction(product: { id: string; slug: string
   const ownerId = await requireOwner();
   await markOnboardingComplete(ownerId, product.id);
   revalidatePath("/dashboard", "layout");
+  // The finished modal shows the signup link. With no address or no open
+  // program there is no link to show, so the dashboard is the next screen.
+  const merchant = await getMerchantForOwner(ownerId, product.id);
+  const programs = await listProgramsForMerchant(ownerId, product.id);
+  if (!merchant?.domain || !programs.some((p) => p.signupOpen)) redirect(`/dashboard/products/${product.slug}`);
   // Back to the step they were already on, which now renders the finished
   // modal over itself.
   revalidatePath(stepPath(product.slug, "tracking"));

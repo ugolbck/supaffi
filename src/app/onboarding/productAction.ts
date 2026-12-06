@@ -21,7 +21,7 @@ export async function createProductAction(
   // Nothing readable came out of the address, so there is no subdomain to
   // validate. Say what is actually wrong instead of complaining about a
   // field the form never showed.
-  if (!domain) return { error: "Enter the full website address, starting with https://" };
+  if (!domain) return { error: "Enter your website, like yoursite.com" };
 
   const error = validateProductInput({ name, domain, websiteUrl }, instanceDomain());
   if (error) return { error };

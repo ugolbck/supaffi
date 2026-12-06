@@ -457,10 +457,10 @@ describe.skipIf(!hasDatabase)("commission", () => {
     const only = await makeCommission(affiliate.id, (await makeClick(affiliate.id)).id, {});
     expect(
       await markCommissionsPaid(ownerId, merchantId, shownOf(only), loadedNow(), { reference: "x".repeat(201) })
-    ).toEqual({ error: "The ledger refused that payout." });
+    ).toEqual({ error: "That payout was not recorded. Reload the page and try again." });
     expect(
       await markCommissionsPaid(ownerId, merchantId, shownOf(only), loadedNow(), { note: 5 as unknown as string })
-    ).toEqual({ error: "The ledger refused that payout." });
+    ).toEqual({ error: "That payout was not recorded. Reload the page and try again." });
     expect((await db.commission.findUniqueOrThrow({ where: { id: only.id } })).status).toBe("PAYABLE");
     expect(await db.payout.count()).toBe(0);
   });
@@ -484,7 +484,7 @@ describe.skipIf(!hasDatabase)("commission", () => {
       skipped: 0,
       alreadyPaid: 0,
       alreadyPaidAt: null,
-      error: "A payout covers one affiliate and one currency at a time",
+      error: "Select commissions for one affiliate in one currency.",
     });
     const payouts = await db.payout.findMany({ orderBy: { amount: "desc" } });
     expect(payouts.map((p) => [p.affiliateId, p.amount.toFixed(2), p.reference])).toEqual([
@@ -500,7 +500,7 @@ describe.skipIf(!hasDatabase)("commission", () => {
     const filler = Array.from({ length: 5000 }, (_, i) => ({ id: `x${i}`, amount: "1.00" }));
     expect(await markPayoutsPaid(ownerId, merchantId, [shownOf(only), filler], loadedNow())).toMatchObject({
       payouts: 0,
-      error: "The ledger refused that payout.",
+      error: "That payout was not recorded. Reload the page and try again.",
     });
     expect((await db.commission.findUniqueOrThrow({ where: { id: only.id } })).status).toBe("PAYABLE");
   });
@@ -968,7 +968,7 @@ describe.skipIf(!hasDatabase)("commission", () => {
     ] as const;
     for (const [shown, renderedAt] of refused) {
       const result = await markCommissionsPaid(ownerId, merchantId, [...shown], renderedAt);
-      expect(result).toEqual({ error: expect.stringContaining("refused") });
+      expect(result).toEqual({ error: expect.stringContaining("not recorded") });
     }
     expect((await db.commission.findUniqueOrThrow({ where: { id: only.id } })).status).toBe("PAYABLE");
     expect((await db.commission.findUniqueOrThrow({ where: { id: foreign.id } })).status).toBe("PAYABLE");
@@ -992,7 +992,7 @@ describe.skipIf(!hasDatabase)("commission", () => {
     }));
 
     const result = await markCommissionsPaid(ownerId, merchantId, tooMany, loadedNow());
-    expect(result).toEqual({ error: expect.stringContaining("refused") });
+    expect(result).toEqual({ error: expect.stringContaining("not recorded") });
     expect((await db.commission.findUniqueOrThrow({ where: { id: only.id } })).status).toBe("PAYABLE");
   });
 

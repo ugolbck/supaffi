@@ -96,6 +96,7 @@ describe("polarPromoCodes", () => {
     expect(await polarPromoCodes.createCode(merchant, { discountRef: "d_partner", code: "bob20", affiliateId: "a1", attempt: 0 })).toEqual({
       ok: false,
       error: "That code is taken",
+      reason: "taken",
     });
     expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   });

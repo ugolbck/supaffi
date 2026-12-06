@@ -104,7 +104,7 @@ export function LinksTable({
             <li key={link.id} className="flex flex-col gap-2 px-4 py-3">
               <div className="flex items-center gap-2">
                 <span className="truncate font-medium">{link.code}</span>
-                {link.isPrimary && <Badge variant="outline">Primary</Badge>}
+                {link.isPrimary && <Badge variant="outline">Main</Badge>}
                 <span className="ml-auto shrink-0">
                   <RowMenu link={link} />
                 </span>
@@ -113,7 +113,8 @@ export function LinksTable({
               {/* The counts give way before the money does. */}
               <div className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 truncate text-[13px] text-muted-foreground tabular-nums">
-                  {link.clicks} clicks · {link.conversions} sales
+                  {link.clicks} {link.clicks === 1 ? "click" : "clicks"} · {link.conversions}{" "}
+                  {link.conversions === 1 ? "sale" : "sales"}
                 </span>
                 <span className="shrink-0 text-[13px] font-medium text-neutral-900 tabular-nums">
                   {money(link.earned)}
@@ -159,7 +160,7 @@ export function LinksTable({
                 <TableCell className="py-3">
                   <span className="flex items-center gap-2">
                     <span className="truncate font-medium">{link.code}</span>
-                    {link.isPrimary && <Badge variant="outline">Primary</Badge>}
+                    {link.isPrimary && <Badge variant="outline">Main</Badge>}
                   </span>
                   {/* The URL is the thing being shared, so it is on the row
                       rather than behind the copy button alone. */}
@@ -219,8 +220,7 @@ export function LinksTable({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {deleting?.code}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The link stops working straight away. The clicks and commissions it already
-              brought in stay on your account.
+              It stops earning right away. Past commissions stay.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

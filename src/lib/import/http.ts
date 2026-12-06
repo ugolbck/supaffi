@@ -43,7 +43,7 @@ export async function getJson<T>(
       await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 5_000 * attempt);
       continue;
     }
-    throw new ImportApiError(`${label} answered ${res.status}. Try again in a few minutes.`);
+    throw new ImportApiError(`${label} returned an error. Try again in a few minutes.`);
   }
 }
 
@@ -68,6 +68,6 @@ export const MAX_ROWS = 100_000;
 
 export function checkSize(rows: unknown[], label: string): void {
   if (rows.length > MAX_ROWS) {
-    throw new ImportApiError(`${label} returned more than ${MAX_ROWS.toLocaleString("en")} records of one kind, more than an import here can take.`);
+    throw new ImportApiError(`${label} has more than ${MAX_ROWS.toLocaleString("en")} records of one kind, the most an import can take, so this program can't be imported.`);
   }
 }

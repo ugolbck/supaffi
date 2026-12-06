@@ -4,7 +4,8 @@ import { EditableField } from "@/components/onboarding/EditableField";
 import { StepShell } from "@/components/onboarding/StepShell";
 import { TaskCard, TaskCardHeader, TaskCardSection } from "@/components/onboarding/TaskCard";
 import { displayStep, nextStep, stepPath } from "@/lib/onboarding";
-import { updateProductNameAction, updateProductWebsiteAction } from "../actions";
+import { updatePaymentProviderAction, updateProductNameAction, updateProductWebsiteAction } from "../actions";
+import { ProviderField } from "./ProviderField";
 import type { Ctx } from "../checks";
 
 /**
@@ -37,6 +38,14 @@ export function Product({ ctx }: { ctx: Ctx }) {
         <TaskCardHeader title="Website" />
         <TaskCardSection>
           <EditableField value={merchant.websiteUrl} action={updateProductWebsiteAction.bind(null, product)} label="Website" bare />
+        </TaskCardSection>
+        <TaskCardHeader title="Payments" />
+        <TaskCardSection>
+          <ProviderField
+            value={merchant.paymentProvider}
+            locked={ctx.setup.paymentKeyStored || ctx.setup.webhookSecretStored}
+            action={updatePaymentProviderAction.bind(null, product)}
+          />
         </TaskCardSection>
       </TaskCard>
     </StepShell>

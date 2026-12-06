@@ -12,7 +12,7 @@ describe("voidReasonText", () => {
 
   it("distinguishes a partial refund for the affiliate", () => {
     expect(voidReasonText("partial refund", "affiliate")).toBe(
-      "Reduced because part of the sale was refunded"
+      "Part of the sale was refunded"
     );
   });
 
@@ -23,23 +23,23 @@ describe("voidReasonText", () => {
   });
 
   it("names a lost chargeback for each side", () => {
-    expect(voidReasonText("chargeback", "affiliate")).toBe("The customer disputed the payment and won");
+    expect(voidReasonText("chargeback", "affiliate")).toBe("The customer disputed the payment");
     expect(voidReasonText("chargeback", "owner")).toBe("Chargeback lost");
   });
 
   it("does not leave a confirmed self-referral sounding like an accident, for the affiliate", () => {
     expect(voidReasonText("confirmed self-referral", "affiliate")).toBe(
-      "This sale was made by you, so it does not earn a commission"
+      "Your own purchase"
     );
   });
 
   it("names a confirmed self-referral plainly for the owner", () => {
-    expect(voidReasonText("confirmed self-referral", "owner")).toBe("Confirmed self-referral");
+    expect(voidReasonText("confirmed self-referral", "owner")).toBe("You confirmed they bought through their own link");
   });
 
   it("does not print an owner's private note to the affiliate", () => {
     expect(voidReasonText("some private note only the owner should see", "affiliate")).toBe(
-      "Removed by the merchant"
+      "Removed by the program owner"
     );
   });
 
@@ -50,21 +50,21 @@ describe("voidReasonText", () => {
   });
 
   it("gives the affiliate a plain explanation for the default owner void", () => {
-    expect(voidReasonText("voided by owner", "affiliate")).toBe("Removed by the merchant");
+    expect(voidReasonText("voided by owner", "affiliate")).toBe("Removed by the program owner");
   });
 
   it("gives the owner a plain label for the default owner void", () => {
-    expect(voidReasonText("voided by owner", "owner")).toBe("Voided by you");
+    expect(voidReasonText("voided by owner", "owner")).toBe("Cancelled by you");
   });
 
   it("gives the owner a plain sentence for the migration's void reason, not the raw token", () => {
     expect(voidReasonText("refund after payout", "owner")).toBe(
-      "Refund after payout, no longer taken off a payout"
+      "Refunded after you paid it. Not deducted."
     );
   });
 
   it("gives the affiliate the generic removed message for the migration's void reason", () => {
-    expect(voidReasonText("refund after payout", "affiliate")).toBe("Removed by the merchant");
+    expect(voidReasonText("refund after payout", "affiliate")).toBe("Removed by the program owner");
   });
 
   it("returns null for a null reason", () => {

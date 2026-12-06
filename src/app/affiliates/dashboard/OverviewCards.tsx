@@ -56,6 +56,8 @@ export type OverviewView = {
    * answer, so the card is not shown at all.
    */
   recurring: boolean;
+  /** No payout details saved yet, so there is nowhere to send what is payable. */
+  payoutDetailsMissing: boolean;
 };
 
 /**
@@ -111,6 +113,7 @@ export function OverviewScreen({
   paid,
   referrals,
   recurring,
+  payoutDetailsMissing,
 }: OverviewView) {
   // Through the ledger's own mapping, so a date and an amount read the same on
   // this card as they do on the ledger the card links to.
@@ -138,7 +141,7 @@ export function OverviewScreen({
             <div className="flex min-w-0 flex-col gap-1.5">
               <div className="flex items-baseline justify-between gap-4">
                 <span className="text-[13px] font-medium text-neutral-700">Your link</span>
-                <span className="truncate text-[13px] text-muted-foreground tabular-nums">{terms}</span>
+                <span className="text-right text-[13px] text-muted-foreground tabular-nums text-pretty">{terms}</span>
               </div>
               <CopyField value={referralUrl} />
             </div>
@@ -159,21 +162,25 @@ export function OverviewScreen({
         />
         <StatTile
           label="Earned"
-          value={currency ? formatMoney(earnedNow, currency) : "0.00"}
+          value={currency ? formatMoney(earnedNow, currency) : money([])}
           series={currency ? earnedTrend(series, currency) : undefined}
           delta={currency ? delta(earnedNow, earnedBefore) : undefined}
         />
         <StatTile
           label="Payable"
           value={money(payable)}
-          hint={moneyHint(payable) ?? (pending.length > 0 ? `${money(pending)} still on hold` : "Nothing on hold")}
+          hint={
+            payoutDetailsMissing && payable.length > 0
+              ? "Add payout details"
+              : (moneyHint(payable) ?? (pending.length > 0 ? `${money(pending)} pending` : undefined))
+          }
           tone={payable.length > 0 ? "accent" : "neutral"}
           href="/affiliates/dashboard/payouts"
         />
         {/* Green is the ledger's colour for money already paid, and it says the
             same thing here. */}
         <StatTile
-          label="Paid out"
+          label="Paid"
           value={money(paid)}
           hint={moneyHint(paid) ?? `${money(earned)} earned in total`}
           tone={paid.length > 0 ? "success" : "neutral"}

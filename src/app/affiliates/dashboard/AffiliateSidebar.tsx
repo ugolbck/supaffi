@@ -19,6 +19,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
  * The affiliate's shell, on the owner dashboard's own sidebar: same grounded
@@ -111,8 +112,15 @@ export function AffiliateSidebar({
                     {/* The one thing the shell can say without words: money is
                         waiting on something only they can fix. */}
                     {item.key === "payouts" && payoutDetailsMissing && (
-                      <SidebarMenuBadge className={NAV_BADGE}>
-                        <span className="block size-2 rounded-[1px] border-2 border-status-warning" />
+                      <SidebarMenuBadge className={`${NAV_BADGE} pointer-events-auto`}>
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={<Link href={href} aria-label="Add your payout details." className="cursor-pointer p-1" />}
+                          >
+                            <span className="block size-2 rounded-[1px] border-2 border-status-warning" />
+                          </TooltipTrigger>
+                          <TooltipContent side="right">Add your payout details.</TooltipContent>
+                        </Tooltip>
                       </SidebarMenuBadge>
                     )}
                   </SidebarMenuItem>

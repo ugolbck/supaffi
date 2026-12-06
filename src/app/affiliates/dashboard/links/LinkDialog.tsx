@@ -149,7 +149,7 @@ export function LinkDialog({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${fieldId}-destination`}>Destination</Label>
+            <Label htmlFor={`${fieldId}-destination`}>Page</Label>
             <Input
               id={`${fieldId}-destination`}
               value={destination}
@@ -160,7 +160,7 @@ export function LinkDialog({
               autoCapitalize="off"
               spellCheck={false}
             />
-            <p className="text-xs text-muted-foreground">Blank is the site root.</p>
+            <p className="text-xs text-muted-foreground">Leave blank for the home page.</p>
           </div>
 
           <p className="truncate rounded-(--radius) bg-muted px-3 py-2 font-mono text-xs text-muted-foreground">
@@ -175,8 +175,7 @@ export function LinkDialog({
 
           {codeChanged && (
             <p className="rounded-(--radius) bg-status-warning-bg px-3 py-2 text-xs text-status-warning">
-              Anyone who already has your old link will stop earning you commission. Clicks
-              already recorded are safe.
+              Your old link stops earning.
             </p>
           )}
 

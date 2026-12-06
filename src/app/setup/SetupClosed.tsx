@@ -1,6 +1,5 @@
 import {
   Card,
-  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
@@ -12,14 +11,9 @@ export function SetupClosed() {
       <CardHeader>
         <CardTitle className="text-xl">Setup is closed</CardTitle>
         <CardDescription>
-          This instance did not issue a setup token at startup.
+          Restart the server, then copy the new setup token from its logs.
         </CardDescription>
       </CardHeader>
-      <CardContent>
-        <p className="text-sm text-muted-foreground">
-          Check the server logs, then restart the instance to issue a new one.
-        </p>
-      </CardContent>
     </Card>
   );
 }

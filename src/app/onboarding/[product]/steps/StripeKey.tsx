@@ -27,8 +27,8 @@ export function StripeKey({ ctx }: { ctx: Ctx }) {
   return (
     <StepShell
       step={displayStep("payments")}
-      title="Let Supaffi read your Stripe payments"
-      lede="The link opens Stripe with the permissions already ticked."
+      title="Connect Stripe"
+      lede="Create a key in Stripe, then paste it below."
       action={
         stored ? (
           <Button size="lg" render={<Link href={stepPath(merchant.slug, next)} />}>

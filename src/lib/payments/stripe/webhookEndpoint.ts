@@ -1,6 +1,5 @@
 import Stripe from "stripe";
 import { REQUIRED_STRIPE_WEBHOOK_EVENTS } from "@/lib/payments/stripe/webhookEvents";
-import { stripeErrorLabel } from "@/lib/payments/stripe/errors";
 import { stripeApiLocation } from "@/lib/payments/stripe/apiLocation";
 
 export type EndpointResult =
@@ -50,9 +49,9 @@ export async function createWebhookEndpoint(input: {
       return { ok: false, reason: "permission", detail: "That key cannot create webhook endpoints." };
     }
     if (error?.type === "StripeInvalidRequestError") {
-      return { ok: false, reason: "unreachable", detail: "Stripe rejected that address." };
+      return { ok: false, reason: "unreachable", detail: "Stripe would not accept this product's subdomain. Check it in Settings." };
     }
-    return { ok: false, reason: "error", detail: `Stripe could not be reached (${stripeErrorLabel(err)}).` };
+    return { ok: false, reason: "error", detail: "Could not reach Stripe. Try again." };
   }
 }
 
@@ -135,7 +134,7 @@ export async function ensureRequiredWebhookEvents(
     if (isPermission(err)) {
       return { status: "permission", detail: "The key cannot change webhook endpoints." };
     }
-    return { status: "error", detail: `Stripe error ${stripeErrorLabel(err)}` };
+    return { status: "error", detail: "Stripe returned an error. Try again." };
   }
 }
 
@@ -174,7 +173,7 @@ export async function moveWebhookEndpoint(
     if ((err as Stripe.errors.StripeError)?.type === "StripeInvalidRequestError") {
       return { ok: false, reason: "rejected", detail: "Stripe rejected the new address." };
     }
-    return { ok: false, reason: "error", detail: `Stripe error ${stripeErrorLabel(err)}` };
+    return { ok: false, reason: "error", detail: "Stripe returned an error. Try again." };
   }
 }
 

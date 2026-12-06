@@ -172,7 +172,7 @@ describe.skipIf(!hasDatabase)("domain ownership", () => {
         const m = await withProof(true);
         await released(m, "delete");
         await expect(m.createMerchant(otherOwnerId, { ...site, domain: "affiliates.example.com" })).rejects.toThrow(
-          "That domain is not available yet"
+          "That subdomain is not available yet. Try again on "
         );
       });
 
@@ -183,7 +183,7 @@ describe.skipIf(!hasDatabase)("domain ownership", () => {
         await m.checkDomainOwnership(ownerId, moved.id, await answering(moved.id));
         const { id } = await m.createMerchant(otherOwnerId, { ...site, name: "Other", domain: "other.example.com" });
         await expect(m.updateMerchant(otherOwnerId, id, { ...site, domain: "affiliates.example.com" })).rejects.toThrow(
-          "That domain is not available yet"
+          "That subdomain is not available yet. Try again on "
         );
       });
 

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatMoney, formatDate } from "@/lib/format";
 import { Coins, TicketPercent } from "lucide-react";
 import type { AffiliateCommissionRow, AffiliateCommissionStatus } from "@/lib/affiliate";
@@ -45,7 +46,7 @@ export const STATUS_LABELS: Record<AffiliateCommissionStatus, string> = {
   PENDING: "Pending",
   PAYABLE: "Payable",
   PAID: "Paid",
-  VOIDED: "Voided",
+  VOIDED: "Cancelled",
 };
 
 export type LedgerRow = {
@@ -81,15 +82,15 @@ export function commissionStateLabel(row: AffiliateCommissionRow, shortfall?: Sh
     case "PENDING": {
       // FLAGGED folds into PENDING and the sweep deliberately never promotes a
       // flagged row, so its payableAt can sit in the past indefinitely. Once
-      // that date has passed, naming it reads as a bug ("Clears 14 Aug" in
-      // September); this is honest for a row waiting on the next sweep and for
-      // a concealed flagged one alike.
-      if (row.payableAt.getTime() <= Date.now()) return "Clearing shortly";
-      return `Clears ${formatDate(row.payableAt)}`;
+      // that date has passed, naming it reads as a bug ("Payable from 14 Aug"
+      // in September); this is honest for a row waiting on the next sweep and
+      // for a concealed flagged one alike.
+      if (row.payableAt.getTime() <= Date.now()) return "Not payable yet";
+      return `Payable from ${formatDate(row.payableAt)}`;
     }
     case "PAYABLE":
       if (shortfall) {
-        return `Below minimum, ${formatMoney(shortfall.balance, row.currency)} of ${formatMoney(shortfall.minimum, row.currency)}`;
+        return `Paid once your balance reaches ${formatMoney(shortfall.minimum, row.currency)}`;
       }
       return "Ready to pay";
     case "PAID":
@@ -97,7 +98,7 @@ export function commissionStateLabel(row: AffiliateCommissionRow, shortfall?: Sh
     case "VOIDED":
       // The cause is the detail column's whole job here, so the state label
       // stands in only for a row whose reason was never recorded.
-      return "Voided";
+      return "Cancelled";
   }
 }
 
@@ -123,13 +124,29 @@ export function toLedgerRow(row: AffiliateCommissionRow, shortfalls: Record<stri
 }
 
 /**
- * What a voided row says: the cause, then when it happened, the same
+ * What a cancelled row says: the cause, then when it happened, the same
  * `cause · date` shape the owner's ledger uses. A row that carries no reason
- * says only that it was voided rather than inventing one.
+ * says only that it was cancelled rather than inventing one.
  */
 function voidedDetail(cause: string | null, when: string | null): string {
   if (cause && when) return `${cause} · ${when}`;
-  return cause ?? (when ? `Voided ${when}` : "Voided");
+  return cause ?? (when ? `Cancelled ${when}` : "Cancelled");
+}
+
+/** The row's detail line. A payable row with nowhere to send it says how to fix that. */
+function detail(row: LedgerRow, voided: boolean, cause: string | null, payoutDetailsMissing: boolean): React.ReactNode {
+  if (voided) return voidedDetail(cause, row.voidedLabel);
+  if (row.status === "PAYABLE" && payoutDetailsMissing) {
+    return (
+      <Link
+        href="/affiliates/dashboard/payouts"
+        className="cursor-pointer font-medium text-status-warning underline underline-offset-2"
+      >
+        Add payout details to get paid
+      </Link>
+    );
+  }
+  return row.stateLabel;
 }
 
 /**
@@ -146,16 +163,21 @@ function readRow(row: LedgerRow): { voided: boolean; cause: string | null; reduc
   };
 }
 
-export function CommissionLedger({ rows, filtered }: { rows: LedgerRow[]; filtered: boolean }) {
+export function CommissionLedger({
+  rows,
+  filtered,
+  payoutDetailsMissing = false,
+}: {
+  rows: LedgerRow[];
+  filtered: boolean;
+  /** No payout details saved yet, so payable rows say how to get paid. */
+  payoutDetailsMissing?: boolean;
+}) {
   if (rows.length === 0) {
     return filtered ? (
-      <EmptyState icon={<Coins />} title="Nothing matches" body="Pick another filter to see more." />
+      <EmptyState icon={<Coins />} title="Nothing matches" />
     ) : (
-      <EmptyState
-        icon={<Coins />}
-        title="No commissions yet"
-        body="A sale from one of your links shows up here the same day it happens."
-      />
+      <EmptyState icon={<Coins />} title="No commissions yet" body="Share your link to get your first sale." />
     );
   }
 
@@ -199,7 +221,7 @@ export function CommissionLedger({ rows, filtered }: { rows: LedgerRow[]; filter
                   {STATUS_LABELS[row.status]}
                 </Badge>
                 <span className="min-w-0 flex-1 text-[13px] text-pretty text-muted-foreground">
-                  {voided ? voidedDetail(cause, row.voidedLabel) : row.stateLabel}
+                  {detail(row, voided, cause, payoutDetailsMissing)}
                   {reduced && cause && (
                     <span className="block text-xs text-muted-foreground/70">{cause}</span>
                   )}
@@ -280,14 +302,14 @@ export function CommissionLedger({ rows, filtered }: { rows: LedgerRow[]; filter
                   {!row.linkCode && row.promoCode && (
                     <TicketPercent role="img" aria-label="Promo code" className="size-3.5 shrink-0" />
                   )}
-                  <span className="truncate">{row.linkCode ?? row.promoCode ?? "Deleted"}</span>
+                  <span className="truncate">{row.linkCode ?? row.promoCode ?? "Deleted link"}</span>
                 </span>
               </TableCell>
               <TableCell className="align-top">
                 {/* Never truncated. The reason money moved is the one string on
                     this screen an affiliate cannot be asked to guess at. */}
                 <span className="block text-[13px] text-pretty text-muted-foreground">
-                  {voided ? voidedDetail(cause, row.voidedLabel) : row.stateLabel}
+                  {detail(row, voided, cause, payoutDetailsMissing)}
                 </span>
                 {reduced && cause && (
                   <span className="block text-xs text-pretty text-muted-foreground/70">{cause}</span>

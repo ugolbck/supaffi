@@ -25,7 +25,6 @@ export async function Terms({ ctx }: { ctx: Ctx }) {
     <StepShell
       step={displayStep("terms")}
       title="What affiliates earn"
-      lede="Sensible defaults are already filled in. Change them now or later."
     >
       <TermsForm
         action={saveTermsAction.bind(null, { id: merchant.id, slug: merchant.slug })}

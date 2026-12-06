@@ -71,7 +71,7 @@ export const certificatePending = (detail: string) =>
  * the provider actively rejected is an answer, and a failure.
  */
 export const paymentKeyPending = (detail: string) =>
-  detail === "Not connected yet" || detail === "Could not reach Stripe" || detail === "Could not reach Polar";
+  detail === "Not connected yet" || detail.startsWith("Could not reach Stripe") || detail.startsWith("Could not reach Polar");
 
 /**
  * `scriptFound`: the page loaded and the script is not on it yet, which on
@@ -79,6 +79,10 @@ export const paymentKeyPending = (detail: string) =>
  * pasted anything. A site that could not be loaded at all is a failure.
  */
 export const trackingPending = (detail: string) => detail.startsWith("Not found");
+
+/** `scriptFound`: the owner's website did not load, or its address cannot be read. */
+export const siteUnreachable = (detail: string) =>
+  detail === "Could not load the site" || detail === "The website address is not valid";
 
 type DnsChecks = { resolves: CheckResult; https: CheckResult; certificate: CheckResult };
 
@@ -114,7 +118,7 @@ export function dnsCheckRows(dns: DnsChecks): CheckRow[] {
       passed: "Secured with HTTPS",
       failed: dns.certificate.detail,
       hint: "Check the record above matches exactly.",
-      info: "This happens on its own, usually within a minute of the record above going green. There is nothing for you to do.",
+      info: "Happens on its own within a minute of the record going green.",
     },
   ];
 }

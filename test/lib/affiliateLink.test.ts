@@ -144,7 +144,7 @@ describe.skipIf(!hasDatabase)("affiliate links", () => {
     const primary = await getPrimaryLink(sarah.id);
 
     const result = await deleteLink(sarah.id, primary!.id);
-    expect(result).toEqual({ error: "Your signup link cannot be deleted." });
+    expect(result).toEqual({ error: "Your main link can't be deleted." });
     expect(await db.affiliateLink.count({ where: { affiliateId: sarah.id } })).toBe(1);
   });
 
