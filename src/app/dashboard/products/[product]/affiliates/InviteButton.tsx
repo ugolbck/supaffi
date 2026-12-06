@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { CopyField } from "@/components/onboarding/CodeBlock";
 import { inviteAction } from "./affiliateActions";
 
@@ -16,11 +16,13 @@ export function InviteButton({
   product,
   programs,
   defaultProgramId = null,
+  size,
 }: {
   product: { id: string; slug: string };
   programs: { id: string; name: string }[];
   /** The program the list is filtered to, picked first. */
   defaultProgramId?: string | null;
+  size?: "sm";
 }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -42,16 +44,18 @@ export function InviteButton({
         }
       }}
     >
-      <DialogTrigger render={<Button variant="secondary" className="cursor-pointer" />}>Invite</DialogTrigger>
+      <DialogTrigger render={<Button variant="secondary" size={size} className="cursor-pointer" />}>Invite</DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         {sent ? (
           <>
             <DialogHeader>
-              <DialogTitle>{sent.emailed ? `Invite sent to ${sent.email}` : "Share this invite"}</DialogTitle>
+              <DialogTitle>{sent.emailed ? "Invite sent" : `Send this link to ${sent.email}`}</DialogTitle>
+              <DialogDescription>
+                {sent.emailed ? `${sent.email} shows up in Affiliates after signing up. The link works for 14 days.` : "Works for 14 days."}
+              </DialogDescription>
             </DialogHeader>
             {!sent.emailed && (
-              <div className="flex min-w-0 flex-col gap-3">
-                <p className="text-sm text-muted-foreground">Email is off for this product, so send them this link yourself. It works for 14 days.</p>
+              <div className="min-w-0">
                 <CopyField value={sent.url} mono={false} />
               </div>
             )}

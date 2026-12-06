@@ -75,13 +75,13 @@ export async function handleMcpRequest(
   const principal = key ? await authenticateApiKey(key, new Date(now)) : null;
   if (!principal) {
     if (key && address) failures.hit(address, now);
-    return unauthorized(request, key ? "This key does not exist or was revoked." : "Send a Supaffi key as Authorization: Bearer <key>.");
+    return unauthorized(request, key ? "This key does not work. Create a new one under MCP server in Supaffi." : "Send a Supaffi key as Authorization: Bearer <key>.");
   }
   // Owner data is served on the dashboard's address only, never on a
   // product's affiliate domain. Asked after the key, so a request with none
   // costs no lookup.
   if (await isMerchantDomain(request.headers.get("x-forwarded-host") ?? request.headers.get("host"))) {
-    return new Response(null, { status: 404 });
+    return json(404, { error: "Use the dashboard's address for the MCP server, not a product's subdomain." });
   }
   if (!(await canUse(principal.ownerId))) {
     return json(403, { error: "This account cannot use Supaffi right now." });

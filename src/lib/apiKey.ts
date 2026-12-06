@@ -18,6 +18,8 @@ export type ApiKeyRow = {
   name: string;
   prefix: string;
   canWrite: boolean;
+  /** Got by an AI assistant signing in, not made by hand. */
+  signedIn: boolean;
   lastUsedAt: Date | null;
   createdAt: Date;
 };
@@ -82,14 +84,19 @@ export async function createApiKey(
       },
       select: ROW,
     });
-    return { key, row };
+    return { key, row: toRow(row) };
   });
 }
 
-const ROW = { id: true, name: true, prefix: true, canWrite: true, lastUsedAt: true, createdAt: true } as const;
+const ROW = { id: true, name: true, prefix: true, canWrite: true, grantIssuedAt: true, lastUsedAt: true, createdAt: true } as const;
+
+function toRow({ grantIssuedAt, ...row }: Omit<ApiKeyRow, "signedIn"> & { grantIssuedAt: Date | null }): ApiKeyRow {
+  return { ...row, signedIn: grantIssuedAt !== null };
+}
 
 export async function listApiKeys(ownerId: string): Promise<ApiKeyRow[]> {
-  return db.apiKey.findMany({ where: { ownerId }, select: ROW, orderBy: { createdAt: "desc" } });
+  const rows = await db.apiKey.findMany({ where: { ownerId }, select: ROW, orderBy: { createdAt: "desc" } });
+  return rows.map(toRow);
 }
 
 /** Deletes the key. Scoped to its Owner: another Owner's key id matches nothing. */

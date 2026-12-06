@@ -14,9 +14,8 @@ import { clientAddress } from "@/lib/clientAddress";
 import { validateSignupInput, validateCode } from "./validation";
 import { isUniqueConstraintErrorOn } from "@/lib/prismaErrors";
 
-type FormState = { error: string };
-
-const ALREADY_SIGNED_UP = "You already have an account here. Log in instead.";
+/** `accountExists`: the form shows the way to log in beside the error. */
+type FormState = { error: string; accountExists?: boolean };
 
 export async function createAffiliateSignup(
   programSlug: string,
@@ -58,11 +57,11 @@ export async function createAffiliateSignup(
   // An invite opens a closed program, for the address it was sent to only.
   const invite = await readProgramInvite(formData.get("invite"), merchant.id, programSlug);
   if (invite && invite.email !== result.email) {
-    return { error: `This invite is for ${invite.email}.` };
+    return { error: `This invite is for ${invite.email}. Sign up with that email.` };
   }
   const program = await getProgramForSignup(merchant.id, programSlug, { invited: invite !== null });
   if (!program) {
-    return { error: "This signup link is no longer valid." };
+    return { error: "This signup link no longer works. Ask the program owner for a new one." };
   }
 
   // Before the hash and the insert, so a flood of signups neither fills the
@@ -91,7 +90,7 @@ export async function createAffiliateSignup(
     if (isUniqueConstraintErrorOn(err, "email")) {
       // Never a login: whoever submits a known email here has not proved
       // they own the account.
-      return { error: ALREADY_SIGNED_UP };
+      return { error: "You already have an account here.", accountExists: true };
     } else if (isUniqueConstraintErrorOn(err, "code")) {
       if (chosenCode) {
         // They typed this one on purpose. Swapping it for a generated code

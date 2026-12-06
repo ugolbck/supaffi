@@ -41,7 +41,7 @@ export async function inviteToProgram(
   });
   if (!program) return { error: "Program not found on this product" };
   const domain = program.merchant.domain;
-  if (!domain) return { error: "Set this product's affiliate domain first" };
+  if (!domain) return { error: "Set the product's subdomain in Settings first." };
   const existing = await db.affiliate.findUnique({ where: { merchantId_email: { merchantId, email } }, select: { id: true } });
   if (existing) return { error: `${email} is already an affiliate of this product` };
 

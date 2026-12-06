@@ -90,7 +90,7 @@ export function checkAuthorizeRequest(
   if (!client) return { fatal: "This assistant is not registered with this Supaffi. Start connecting again from the assistant." };
   const redirectUri = params.redirect_uri ?? (client.redirectUris.length === 1 ? client.redirectUris[0] : undefined);
   if (!redirectUri || !client.redirectUris.includes(redirectUri)) {
-    return { fatal: "The address this assistant asked to return to is not one it registered." };
+    return { fatal: "This connection request is not valid. Start connecting again from the assistant." };
   }
   const state = params.state ?? null;
   if (params.response_type !== "code") return { error: "unsupported_response_type", redirectUri, state };
@@ -172,7 +172,7 @@ export async function exchangeCode(
     // The grant is the code's sealed nonce, not its text: the text has other
     // spellings (hex case, a stray digit) that open to the same code.
     const made = await createApiKey(code.o, {
-      name: `${code.n} (signed in)`,
+      name: code.n,
       canWrite: code.w,
       grant: { nonce: code.x, issuedAt: new Date(code.e - CODE_TTL_MS) },
     });

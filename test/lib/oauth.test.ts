@@ -6,7 +6,7 @@ import { createHash, randomBytes } from "crypto";
 process.env.MASTER_ENCRYPTION_KEY ??= "0".repeat(64);
 
 import { db } from "@/lib/db";
-import { authenticateApiKey, MAX_API_KEYS, createApiKey } from "@/lib/apiKey";
+import { authenticateApiKey, MAX_API_KEYS, createApiKey, listApiKeys } from "@/lib/apiKey";
 import { checkAuthorizeRequest, exchangeCode, findClient, issueCode, registerClient, redirectWith, resetOAuthLimit, takeOAuthRequest } from "@/lib/oauth";
 
 const REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect";
@@ -99,7 +99,7 @@ describe("OAuth for AI assistants", () => {
       expect(result).toMatchObject({ scope: "read" });
       if (!("accessToken" in result)) throw new Error("refused");
       expect(await authenticateApiKey(result.accessToken)).toMatchObject({ ownerId, canWrite: false });
-      expect((await db.apiKey.findFirst({ where: { ownerId } }))?.name).toBe("ChatGPT (signed in)");
+      expect(await listApiKeys(ownerId)).toMatchObject([{ name: "ChatGPT", signedIn: true }]);
     });
 
     it("uses a code once", async () => {
@@ -126,6 +126,7 @@ describe("OAuth for AI assistants", () => {
       const second = approve(ownerId, true);
       const exchange = (x: ReturnType<typeof approve>) =>
         exchangeCode({ grant_type: "authorization_code", code: x.code, client_id: x.clientId, redirect_uri: REDIRECT, code_verifier: x.verifier }, yes);
+      await createApiKey(ownerId, { name: "ChatGPT", canWrite: false });
       const one = await exchange(first);
       const two = await exchange(second);
       if (!("accessToken" in one) || !("accessToken" in two)) throw new Error("refused");
@@ -134,7 +135,7 @@ describe("OAuth for AI assistants", () => {
       // The first code, still within its five minutes, cannot take the newer key's place.
       expect(await exchange(first)).toMatchObject({ error: "invalid_grant" });
       expect(await authenticateApiKey(two.accessToken)).toMatchObject({ canWrite: true });
-      await createApiKey(ownerId, { name: "ChatGPT (signed in)", canWrite: false });
+      // A key made by hand with the assistant's name is not one of its sign-ins.
       expect(await db.apiKey.count({ where: { ownerId } })).toBe(2);
     });
 

@@ -639,10 +639,15 @@ test("an AI assistant invites someone to a closed program, and they join from th
   const stranger = await newPage(browser);
   await stranger.goto(new URL("/affiliates/signup/creators", link).toString());
   await expect(stranger.getByText("Invite only")).toBeVisible();
-  // A broken or expired invite says so, with no login for someone who has no account.
+  await expect(stranger.getByText("Ask Shop for an invite.")).toBeVisible();
+  // A broken or expired invite says so, with the way in for someone who already signed up.
   await stranger.goto(`${new URL("/affiliates/signup/creators", link).toString()}?invite=i1.x.y.z`);
-  await expect(stranger.getByText("This invite has expired")).toBeVisible();
-  await expect(stranger.getByRole("button", { name: "Log in" })).toHaveCount(0);
+  await expect(stranger.getByText("This invite no longer works")).toBeVisible();
+  await expect(stranger.getByRole("button", { name: "Log in" })).toBeVisible();
+  // The same invite again, once used, is a login.
+  await stranger.goto(link!);
+  await expect(stranger.getByRole("button", { name: "Log in" })).toBeVisible();
+  await expect(stranger.getByRole("button", { name: "Get my link" })).toHaveCount(0);
 });
 
 test("an AI assistant signs in and the owner approves it", async ({ browser }) => {
@@ -696,5 +701,5 @@ test("an AI assistant signs in and the owner approves it", async ({ browser }) =
   expect((await tool(token.access_token, "list_programs", { product: "shop" })).data.length).toBeGreaterThan(0);
 
   await owner.goto(`${ADMIN}/dashboard/mcp`);
-  await expect(owner.getByRole("row", { name: /E2E Assistant \(signed in\)/ })).toBeVisible();
+  await expect(owner.getByRole("row", { name: /E2E Assistant Signed in/ })).toBeVisible();
 });

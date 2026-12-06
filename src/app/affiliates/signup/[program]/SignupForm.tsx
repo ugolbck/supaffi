@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,7 @@ import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import { slugify } from "@/lib/slugify";
 import { validateCode } from "./validation";
 
-type FormState = { error: string };
+type FormState = { error: string; accountExists?: boolean };
 
 export type SignupFormAction = (prevState: FormState, formData: FormData) => Promise<FormState>;
 
@@ -20,9 +21,13 @@ type Props = {
   /** Host the affiliate's link points at, e.g. "mokkit.co". No scheme, no trailing slash. */
   linkHost: string;
   invite?: SignupInvite | null;
+  /** The product has email on, so a forgotten password can be reset. */
+  canReset?: boolean;
 };
 
-export function SignupForm({ action, linkHost, invite = null }: Props) {
+const INLINE_LINK = "cursor-pointer font-medium underline underline-offset-2";
+
+export function SignupForm({ action, linkHost, invite = null, canReset = false }: Props) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, { error: "" });
   const [name, setName] = useState("");
   // Controlled like the name, so a refused signup keeps it: React resets an
@@ -46,6 +51,22 @@ export function SignupForm({ action, linkHost, invite = null }: Props) {
           {state.error && (
             <p role="alert" className="text-[13px] text-status-danger">
               {state.error}
+              {state.accountExists && (
+                <>
+                  {" "}
+                  <Link href="/affiliates/login" className={INLINE_LINK}>
+                    Log in
+                  </Link>
+                  {canReset && (
+                    <>
+                      {" · "}
+                      <Link href="/affiliates/forgot-password" className={INLINE_LINK}>
+                        Forgot password?
+                      </Link>
+                    </>
+                  )}
+                </>
+              )}
             </p>
           )}
           <div className="flex flex-col gap-1.5">
@@ -82,6 +103,7 @@ export function SignupForm({ action, linkHost, invite = null }: Props) {
               type="password"
               name="password"
               autoComplete="new-password"
+              placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
               minLength={MIN_PASSWORD_LENGTH}
               required
             />

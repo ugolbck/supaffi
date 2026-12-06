@@ -124,8 +124,6 @@ describe("dashboard.banner, instance.showInfo and instance.feedbackUrl in the sh
     vi.doMock("@/lib/merchant", () => ({
       listMerchantsForOwner: async () => [{ id: "m1", slug: "acme", name: "Acme", domain: "a.acme.com", onboardingCompletedAt: null }],
     }));
-    vi.doMock("@/lib/affiliate", () => ({ countAffiliatesForMerchant: async () => 0 }));
-    vi.doMock("@/lib/program", () => ({ listProgramsForMerchant: async () => [] }));
     vi.doMock("@/lib/commission", () => ({ getCommissionTotals: async () => [] }));
     vi.doMock("@/lib/tracking", () => ({ getTrackingStatus: async () => null }));
     vi.doMock("@/lib/analytics", () => ({ countPayouts: async () => 0 }));
@@ -179,10 +177,10 @@ describe("dashboard.banner, instance.showInfo and instance.feedbackUrl in the sh
 describe("owners.canUse in the dashboard shell", () => {
   it("renders a refused Owner the shell with no products, counts or banner", async () => {
     const listMerchantsForOwner = vi.fn(async () => [{ id: "m1", slug: "acme", name: "Acme", domain: "a.acme.com" }]);
-    const countAffiliatesForMerchant = vi.fn(async () => 0);
+    const getCommissionTotals = vi.fn(async () => []);
     const banner = vi.fn(async () => <p>Installed banner</p>);
     vi.doMock("@/lib/merchant", () => ({ listMerchantsForOwner }));
-    vi.doMock("@/lib/affiliate", () => ({ countAffiliatesForMerchant }));
+    vi.doMock("@/lib/commission", () => ({ getCommissionTotals }));
     vi.doMock("@/components/ui/sidebar", () => ({
       SidebarProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
       SidebarInset: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
@@ -201,7 +199,7 @@ describe("owners.canUse in the dashboard shell", () => {
     expect(html).toContain("<p>page</p>");
     expect(html).not.toContain("Installed banner");
     expect(listMerchantsForOwner).not.toHaveBeenCalled();
-    expect(countAffiliatesForMerchant).not.toHaveBeenCalled();
+    expect(getCommissionTotals).not.toHaveBeenCalled();
     expect(banner).not.toHaveBeenCalled();
   });
 });

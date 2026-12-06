@@ -1,9 +1,7 @@
 "use client";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CodeBlock } from "@/components/onboarding/CodeBlock";
-import { Term } from "@/components/Term";
-import { claudeCodeCommand, cursorConfig } from "./snippets";
+import { NewKeyButton } from "./Keys";
 
 function Steps({ steps }: { steps: string[] }) {
   return (
@@ -18,12 +16,7 @@ function Steps({ steps }: { steps: string[] }) {
 /** Shown only when the assistant cannot reach this address: its servers connect from the internet. */
 function NeedsHttps({ url, assistant }: { url: string; assistant: string }) {
   if (url.startsWith("https://")) return null;
-  return (
-    <p className="text-sm text-status-danger">
-      {assistant} cannot reach this address. It needs a public{" "}
-      <Term tip="An address that starts with https:// and opens from the internet.">HTTPS</Term> address.
-    </p>
-  );
+  return <p className="text-sm text-status-danger">Open Supaffi from its public https address to connect {assistant}.</p>;
 }
 
 /** One tab per assistant. Claude and ChatGPT sign in; Claude Code and Cursor take a key. */
@@ -61,13 +54,17 @@ export function SetupTabs({ url }: { url: string }) {
       </TabsContent>
 
       <TabsContent value="cursor" className="flex flex-col gap-3">
-        <Steps steps={["Click New key below.", "Copy the mcp.json it shows into .cursor/mcp.json in your project, or into ~/.cursor/mcp.json."]} />
-        <CodeBlock title="mcp.json" code={cursorConfig(url)} />
+        <Steps steps={["Click New key.", "Copy the mcp.json it shows into .cursor/mcp.json in your project, or into ~/.cursor/mcp.json."]} />
+        <div>
+          <NewKeyButton url={url} />
+        </div>
       </TabsContent>
 
       <TabsContent value="claude-code" className="flex flex-col gap-3">
-        <Steps steps={["Click New key below.", "Run the command it shows in your terminal."]} />
-        <CodeBlock title="Terminal" code={claudeCodeCommand(url)} />
+        <Steps steps={["Click New key.", "Run the command it shows in your terminal."]} />
+        <div>
+          <NewKeyButton url={url} />
+        </div>
       </TabsContent>
     </Tabs>
   );

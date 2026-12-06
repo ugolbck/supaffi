@@ -42,9 +42,8 @@ const NAV_ROW =
 
 type Merchant = { id: string; slug: string; name: string; domain: string };
 
+// A badge means something needs the Owner, so only those are counted.
 export type Counts = {
-  affiliates: number;
-  programs: number;
   /** Commissions held for review: the only ledger rows that need a decision. */
   flagged: number;
   /** Payouts ready: one per affiliate and currency. */
@@ -95,13 +94,13 @@ export function AppSidebar({
             href: `${base}/affiliates`,
             icon: Users,
             label: "Affiliates",
-            badge: activeCounts.affiliates || null,
+            badge: null,
           },
           {
             href: `${base}/programs`,
             icon: Percent,
             label: "Programs",
-            badge: activeCounts.programs || null,
+            badge: null,
           },
           {
             href: `${base}/commissions`,

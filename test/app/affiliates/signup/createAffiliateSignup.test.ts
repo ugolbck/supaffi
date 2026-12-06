@@ -213,7 +213,7 @@ describe.skipIf(!hasDatabase)("createAffiliateSignup", () => {
       formDataFor("Sarah Again", "sarah@example.com", "someone elses password")
     );
 
-    expect(repeat.error).toBe("You already have an account here. Log in instead.");
+    expect(repeat).toEqual({ error: "You already have an account here.", accountExists: true });
     expect(await db.affiliate.count({ where: { merchantId } })).toBe(1);
     expect(signInMock).not.toHaveBeenCalled();
   });
@@ -355,9 +355,9 @@ describe.skipIf(!hasDatabase)("createAffiliateSignup", () => {
       const vip = await closedProgram();
       const other = formDataFor("Mallory", "mallory@example.com");
       other.set("invite", await inviteTo(vip, "vera@example.com"));
-      expect(await createAffiliateSignup(vip.slug, { error: "" }, other)).toEqual({ error: "This invite is for vera@example.com." });
+      expect(await createAffiliateSignup(vip.slug, { error: "" }, other)).toEqual({ error: "This invite is for vera@example.com. Sign up with that email." });
       expect(await createAffiliateSignup(vip.slug, { error: "" }, formDataFor("Mallory", "mallory@example.com"))).toEqual({
-        error: "This signup link is no longer valid.",
+        error: "This signup link no longer works. Ask the program owner for a new one.",
       });
       expect(await db.affiliate.count({ where: { merchantId } })).toBe(0);
     });
@@ -367,7 +367,7 @@ describe.skipIf(!hasDatabase)("createAffiliateSignup", () => {
       const other = await closedProgram();
       const fd = formDataFor("Vera", "vera@example.com");
       fd.set("invite", await inviteTo(vip, "vera@example.com"));
-      expect(await createAffiliateSignup(other.slug, { error: "" }, fd)).toEqual({ error: "This signup link is no longer valid." });
+      expect(await createAffiliateSignup(other.slug, { error: "" }, fd)).toEqual({ error: "This signup link no longer works. Ask the program owner for a new one." });
     });
   });
 });

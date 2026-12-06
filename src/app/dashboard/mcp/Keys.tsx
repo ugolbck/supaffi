@@ -27,17 +27,21 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/dashboard/EmptyState";
 import { CodeBlock, CopyField } from "@/components/onboarding/CodeBlock";
+import { Term } from "@/components/Term";
 import { formatDate } from "@/lib/format";
 import { createKeyAction, revokeKeyAction } from "./keyActions";
 import { claudeCodeCommand, cursorConfig } from "./snippets";
 
 const ACCESS = { read: "Read", write: "Read & write" };
 
+export const WRITE_TIP = "Read & write also lets it change programs, affiliates and promo codes.";
+
 type KeyView = {
   id: string;
   name: string;
   prefix: string;
   canWrite: boolean;
+  signedIn: boolean;
   lastUsedAt: string | null;
   createdAt: string;
 };
@@ -67,7 +71,9 @@ export function NewKeyButton({ url }: { url: string }) {
       }}
     >
       <DialogTrigger render={<Button size="sm" className="cursor-pointer" />}>New key</DialogTrigger>
-      <DialogContent className="sm:max-w-xl">
+      {/* One column that can shrink: the config scrolls inside its card
+          instead of widening the dialog. */}
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-xl">
         {key ? (
           <>
             <DialogHeader>
@@ -110,7 +116,9 @@ export function NewKeyButton({ url }: { url: string }) {
               <Input id="key-name" value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="key-access">Access</Label>
+              <Label htmlFor="key-access">
+                <Term tip={WRITE_TIP}>Access</Term>
+              </Label>
               <Select items={ACCESS} value={access} onValueChange={(v) => setAccess(v === "write" ? "write" : "read")}>
                 <SelectTrigger id="key-access" className="h-9 w-full cursor-pointer">
                   <SelectValue />
@@ -182,7 +190,9 @@ export function KeysTable({ keys }: { keys: KeyView[] }) {
         {keys.map((k) => (
           <TableRow key={k.id}>
             <TableCell className="pl-5 font-medium">{k.name}</TableCell>
-            <TableCell className="font-mono text-muted-foreground">{k.prefix}…</TableCell>
+            <TableCell className={k.signedIn ? "text-muted-foreground" : "font-mono text-muted-foreground"}>
+              {k.signedIn ? "Signed in" : `${k.prefix}…`}
+            </TableCell>
             <TableCell>{k.canWrite ? ACCESS.write : ACCESS.read}</TableCell>
             <TableCell className="text-muted-foreground">{k.lastUsedAt ? formatDate(new Date(k.lastUsedAt)) : "Never"}</TableCell>
             <TableCell className="text-muted-foreground">{formatDate(new Date(k.createdAt))}</TableCell>

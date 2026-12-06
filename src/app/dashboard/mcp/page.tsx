@@ -35,6 +35,7 @@ export default async function McpServerPage() {
             name: k.name,
             prefix: k.prefix,
             canWrite: k.canWrite,
+            signedIn: k.signedIn,
             lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
             createdAt: k.createdAt.toISOString(),
           }))}

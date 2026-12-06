@@ -54,7 +54,7 @@ function render(message: Message): OutgoingEmail {
     ...(message.button ? ["", `${message.button.label}: ${message.button.href}`] : []),
     ...(message.footnote ? ["", message.footnote] : []),
     "",
-    message.site ? `${message.product} (${message.site}), via Supaffi` : `${message.product}, via Supaffi`,
+    message.site ? `${message.product}, ${message.site}, via Supaffi` : `${message.product}, via Supaffi`,
   ].join("\n");
 
   const paragraphs = message.lines
@@ -153,8 +153,8 @@ export function flaggedSaleEmail(args: {
     subject: `Check a sale from ${name}`,
     heading: `A sale from ${name} needs a look`,
     lines: [
-      { text: `It looks like ${name} bought through their own link.` },
-      { text: `The ${args.commission} commission is held until you decide.` },
+      { text: `${name} may have bought through their own link.` },
+      { text: `The ${args.commission} commission is not paid until you review it.` },
     ],
     button: args.href ? { label: "Review sale", href: args.href } : null,
   });
@@ -186,8 +186,7 @@ export function welcomeEmail(args: {
 /**
  * The Owner inviting someone to join a program. They sign up from the button.
  * The reader may never have heard from this product, so the email says who it
- * is, where it lives, what the deal is and where the button goes, and that
- * ignoring it is fine.
+ * is, where it lives and what the deal is.
  */
 export function programInviteEmail(args: {
   to: string;
@@ -206,12 +205,11 @@ export function programInviteEmail(args: {
     subject: `${args.product} invites you to its affiliate program`,
     heading: `Join the ${args.product} affiliate program`,
     lines: [
-      { text: `Share your link and earn a commission on every customer you bring to ${args.product}.` },
       {
         rows: [
           { label: "You earn", value: args.earning },
           { label: "A sale counts for", value: `${args.attributionWindowDays} days after a click` },
-          { label: "Paid out after", value: `${args.holdingPeriodDays} days` },
+          { label: "Paid out", value: `${args.holdingPeriodDays} days after the sale` },
           ...(args.discount ? [{ label: "Your audience gets", value: args.discount }] : []),
         ],
       },
@@ -234,7 +232,7 @@ export function earnedEmail(args: {
     product: args.product,
     subject: `You earned ${args.commission}`,
     heading: `You earned ${args.commission}`,
-    lines: [{ text: `Someone you referred bought ${args.product}. It's payable on ${args.payableOn}.` }],
+    lines: [{ text: `Someone you referred bought ${args.product}. You can be paid from ${args.payableOn}.` }],
     button: { label: "See commissions", href: args.href },
   });
 }
@@ -245,7 +243,7 @@ export function paidEmail(args: { to: string; product: string; amount: string; h
     product: args.product,
     subject: `${args.product} paid you ${args.amount}`,
     heading: `You were paid ${args.amount}`,
-    lines: [{ text: `${args.product} sent your payout.` }],
+    lines: [],
     button: { label: "See payouts", href: args.href },
   });
 }
@@ -256,7 +254,7 @@ export function passwordLinkEmail(args: { to: string; product: string; href: str
     product: args.product,
     subject: `Set your ${args.product} password`,
     heading: "Set your password",
-    lines: [{ text: `Use this button to set a password for your ${args.product} affiliate account.` }],
+    lines: [],
     button: { label: "Set password", href: args.href },
     footnote: "The link works once, within 1 hour. If you didn't ask for it, ignore this email.",
   });
@@ -269,7 +267,7 @@ export function inviteEmail(args: { to: string; product: string; href: string })
     subject: `Your ${args.product} affiliate account is ready`,
     heading: "Set your password",
     lines: [
-      { text: `${args.product} moved its affiliate program here. Your links keep working and your commissions came with you.` },
+      { text: `${args.product} moved its affiliate program to a new dashboard. Your links still work and your commissions are there.` },
       { text: "Set a password to see them." },
     ],
     button: { label: "Set password", href: args.href },

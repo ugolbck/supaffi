@@ -1,6 +1,7 @@
 import { requireOwner } from "@/app/requireOwner";
 import { checkAuthorizeRequest } from "@/lib/oauth";
 import { Page, PageTitle, Section } from "@/components/dashboard/Page";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { AccessChoice } from "./AccessChoice";
 import { answerAction } from "./authorizeActions";
@@ -25,7 +26,12 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
       <Page>
         <PageTitle title="Connect an assistant" />
         <Section>
-          <p className="text-sm">{"fatal" in checked ? checked.fatal : "This request is incomplete. Start connecting again from the assistant."}</p>
+          <div className="flex flex-col items-start gap-4">
+            <p className="text-sm">{"fatal" in checked ? checked.fatal : "This request is incomplete. Start connecting again from the assistant."}</p>
+            <Button variant="secondary" className="cursor-pointer" render={<Link href="/dashboard/mcp" />}>
+              Back to MCP server
+            </Button>
+          </div>
         </Section>
       </Page>
     );
@@ -38,9 +44,9 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
       <Section>
         <form action={answerAction.bind(null, params)} className="flex max-w-xl flex-col gap-5">
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-            <dt className="text-muted-foreground">Calls itself</dt>
+            <dt className="text-muted-foreground">App</dt>
             <dd className="font-medium break-all">{request.client.name}</dd>
-            <dt className="text-muted-foreground">Sends you back to</dt>
+            <dt className="text-muted-foreground">Returns to</dt>
             <dd className="font-medium break-all">{request.redirectUri}</dd>
             <dt className="text-muted-foreground">Gets access to</dt>
             <dd>Every product on this account</dd>

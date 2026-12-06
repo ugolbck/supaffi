@@ -42,7 +42,7 @@ describe("the MCP endpoint", () => {
   it("refuses a key that does not exist", async () => {
     const res = await post("spf_notarealkey", INIT);
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: "This key does not exist or was revoked." });
+    expect(await res.json()).toEqual({ error: "This key does not work. Create a new one under MCP server in Supaffi." });
   });
 
   it("refuses a revoked key", async () => {
