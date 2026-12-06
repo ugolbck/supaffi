@@ -28,7 +28,7 @@ export function StatTile({
   href,
   tone = "neutral",
 }: {
-  label: string;
+  label: React.ReactNode;
   value: string;
   /** Footnote for a figure with no comparison: a balance, a state. */
   hint?: string;
@@ -109,7 +109,7 @@ export function StatTile({
 
 function Delta({ percent, against }: { percent: number | null; against: string }) {
   if (percent === null) {
-    return <span className="text-muted-foreground">No earlier {against} to compare</span>;
+    return <span className="text-muted-foreground">No earlier data</span>;
   }
   const up = percent > 0;
   const flat = percent === 0;

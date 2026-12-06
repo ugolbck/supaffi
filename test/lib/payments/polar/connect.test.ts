@@ -39,7 +39,7 @@ describe("polarTokenWorks", () => {
 
   it("says a token neither environment knows is not valid", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => answer(401)));
-    expect(await polarTokenWorks("polar_oat_x")).toEqual({ ok: false, detail: "Polar says this token is not valid" });
+    expect(await polarTokenWorks("polar_oat_x")).toEqual({ ok: false, detail: "Polar does not accept this token. Check you copied all of it." });
   });
 });
 

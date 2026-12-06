@@ -83,13 +83,17 @@ describe("initials", () => {
 describe("termsLine", () => {
   const base = { durationMonths: null, attributionWindowDays: 60, holdingPeriodDays: 30 };
 
-  it("states rate and duration, cookie window and hold", () => {
+  it("states rate and duration, click window and when it is payable", () => {
     expect(termsLine({ ...base, rate: 30, durationType: "FIXED_MONTHS", durationMonths: 12 })).toBe(
-      "30% for 12 months · 60-day cookie · 30-day hold"
+      "30% of every payment for 12 months · sales up to 60 days after a click · payable after 30 days"
     );
-    expect(termsLine({ ...base, rate: 12.5, durationType: "FOREVER" })).toBe("12.5% of every payment · 60-day cookie · 30-day hold");
+    expect(termsLine({ ...base, rate: 12.5, durationType: "FOREVER" })).toBe("12.5% of every payment · sales up to 60 days after a click · payable after 30 days");
     expect(termsLine({ ...base, rate: 25, durationType: "ONE_TIME" })).toBe(
-      "25% of the first payment · 60-day cookie · 30-day hold"
+      "25% of the first payment · sales up to 60 days after a click · payable after 30 days"
     );
+  });
+
+  it("says 1 month, not 1 months", () => {
+    expect(termsLine({ ...base, rate: 30, durationType: "FIXED_MONTHS", durationMonths: 1 })).toMatch(/^30% of every payment for 1 month · /);
   });
 });

@@ -149,7 +149,7 @@ async function runOne(id: string): Promise<void> {
 
   if (job.status === "FETCHING") {
     try {
-      if (!job.apiKeyEnc) throw new ImportApiError("The API key is gone. Start again.");
+      if (!job.apiKeyEnc) throw new ImportApiError("The import was interrupted. Start it again with your API key.");
       const fetched = await fetchProgram(source, decrypt(job.apiKeyEnc), job.accountRef, job.currency);
       await db.import.update({
         where: { id },

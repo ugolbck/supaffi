@@ -17,27 +17,27 @@ export function voidReasonText(reason: string | null, audience: Audience): strin
       return audience === "affiliate" ? "The customer was refunded" : "Refunded to the customer";
     case "partial refund":
       return audience === "affiliate"
-        ? "Reduced because part of the sale was refunded"
+        ? "Part of the sale was refunded"
         : "Reduced, part of the sale was refunded";
     case "chargeback":
-      return audience === "affiliate" ? "The customer disputed the payment and won" : "Chargeback lost";
+      return audience === "affiliate" ? "The customer disputed the payment" : "Chargeback lost";
     case "confirmed self-referral":
       return audience === "affiliate"
-        ? "This sale was made by you, so it does not earn a commission"
-        : "Confirmed self-referral";
+        ? "Your own purchase"
+        : "You confirmed they bought through their own link";
     case DEFAULT_OWNER_VOID:
-      return audience === "affiliate" ? "Removed by the merchant" : "Voided by you";
+      return audience === "affiliate" ? "Removed by the program owner" : "Cancelled by you";
     case "refund after payout":
       // Written once, by the migration that voided every adjustment row a
       // refund or lost chargeback had left waiting to come off a payout.
       return audience === "affiliate"
-        ? "Removed by the merchant"
-        : "Refund after payout, no longer taken off a payout";
+        ? "Removed by the program owner"
+        : "Refunded after you paid it. Not deducted.";
     default:
       // A free-text reason the owner typed on the void form: private to
       // them, so the affiliate gets the generic line and the owner sees
       // their own note verbatim.
-      return audience === "affiliate" ? "Removed by the merchant" : reason;
+      return audience === "affiliate" ? "Removed by the program owner" : reason;
   }
 }
 

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Wallet } from "lucide-react";
 import { requireOwner } from "@/app/requireOwner";
 import { getMerchantForOwnerBySlug } from "@/lib/merchant";
-import { getPayableGroups, listPayouts, type PayableGroup } from "@/lib/analytics";
+import { getPayableGroups, getPayoutOutlook, listPayouts, type PayableGroup } from "@/lib/analytics";
 import { formatCount, formatDate, formatMoney, money, moneyHint } from "@/lib/format";
 import { alreadyPaidNote, recordedNote, refusalText, skippedNote } from "@/lib/payoutNotices";
 import { methodLabel, parsePayoutDetails, PAYOUT_METHODS } from "@/lib/payoutMethod";
@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Page, PageTitle, Section } from "@/components/dashboard/Page";
 import { EmptyState } from "@/components/dashboard/EmptyState";
+import { ClearFiltersButton } from "@/components/dashboard/ClearFiltersButton";
 import { TablePagination } from "@/components/dashboard/TablePagination";
 import { PayoutQueue, type QueueRow } from "./PayoutQueue";
 import { PayoutFilters } from "./PayoutFilters";
@@ -74,9 +75,10 @@ export default async function PayoutsPage({
   // refund voided a shown row, so it has to be no later than the read.
   const renderedAt = new Date().toISOString();
 
-  const [groups, history] = await Promise.all([
+  const [groups, history, outlook] = await Promise.all([
     getPayableGroups(ownerId, merchant.id),
     listPayouts(ownerId, merchant.id, { page, pageSize: HISTORY_PAGE_SIZE }, { currency, method }),
+    getPayoutOutlook(ownerId, merchant.id),
   ]);
 
   const ready = groups.filter((g) => !g.shortfall);
@@ -121,11 +123,15 @@ export default async function PayoutsPage({
     .sort((a, b) => a.currency.localeCompare(b.currency));
   const hint = moneyHint(readyTotals);
 
+  // Below minimum only exists for a product that sets one.
   const tabs: { id: Tab; label: string; count: number | null }[] = [
     { id: "ready", label: "Ready to pay", count: ready.length },
-    { id: "below", label: "Below minimum", count: below.length },
+    ...(below.length > 0 || outlook.hasMinimum
+      ? [{ id: "below" as const, label: "Below minimum", count: below.length }]
+      : []),
     { id: "paid", label: "Paid", count: null },
   ];
+  const filtered = Boolean(currency || method);
 
   return (
     <Page>
@@ -164,12 +170,18 @@ export default async function PayoutsPage({
             <EmptyState
               icon={<Wallet />}
               title={
-                currency || method
+                filtered
                   ? "Nothing matches these filters"
                   : tab === "below"
                     ? "No balances below a minimum"
                     : "Nothing to pay"
               }
+              body={
+                !filtered && tab === "ready" && outlook.nextPayableAt
+                  ? `Next payable on ${formatDate(outlook.nextPayableAt)}`
+                  : undefined
+              }
+              action={filtered ? <ClearFiltersButton keep={["tab"]} /> : undefined}
             />
           ) : (
             <PayoutQueue
@@ -188,7 +200,11 @@ export default async function PayoutsPage({
         <>
           <Section flush scroll className="overflow-hidden">
             {history.rows.length === 0 ? (
-              <EmptyState icon={<Wallet />} title={currency || method ? "Nothing matches these filters" : "No payouts yet"} />
+              <EmptyState
+                icon={<Wallet />}
+                title={filtered ? "Nothing matches these filters" : "No payouts yet"}
+                action={filtered ? <ClearFiltersButton keep={["tab"]} /> : undefined}
+              />
             ) : (
               <Table>
                 <TableHeader className="sticky top-0 z-10 bg-neutral-100">

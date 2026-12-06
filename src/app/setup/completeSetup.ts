@@ -16,7 +16,7 @@ export async function completeSetup(
   // Argon2id per call, so an unauthenticated caller must never reach it.
   const token = String(formData.get("setupToken") ?? "").trim();
   if (!(await verifySetupToken(token))) {
-    return { error: "That setup token is not valid. Check this instance's logs." };
+    return { error: "That setup token is wrong. Copy it from the server log." };
   }
 
   const email = String(formData.get("email") ?? "");

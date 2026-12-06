@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { requireOwnerSession } from "@/app/requireOwner";
 import { availableUpdate, installedVersion, updateCheckEnabled } from "@/lib/version";
 import { Page, PageTitle, Section } from "@/components/dashboard/Page";
+import { Term } from "@/components/Term";
 import { EmailForm, PasswordForm } from "./AccountForms";
 import { getOwnerEmail } from "@/lib/owner";
 import { ext } from "@/extensions";
@@ -27,6 +28,7 @@ export default async function AccountPage() {
   // Answers from the cache and starts a refresh it does not wait for, so a
   // server with no outbound access does not pay for this on every visit.
   const update = availableUpdate();
+  const checking = updateCheckEnabled();
   const sections = await ext.account.sections(ownerId);
 
   return (
@@ -41,29 +43,31 @@ export default async function AccountPage() {
       ))}
 
       {staticExt.instance.showInfo && (
-        <Section title="This instance">
+        <Section title="Version">
           <div className="flex flex-col gap-2 text-sm">
             <div className="flex justify-between">
               <span>Supaffi {installedVersion()}</span>
-              <span className="text-muted-foreground">
-                {update ? (
-                  <a
-                    className="cursor-pointer underline"
-                    href={update.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {update.version} is out
-                  </a>
-                ) : (
-                  "up to date"
-                )}
-              </span>
+              {checking && (
+                <span className="text-muted-foreground">
+                  {update ? (
+                    <a
+                      className="cursor-pointer underline"
+                      href={update.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {update.version} is out
+                    </a>
+                  ) : (
+                    "up to date"
+                  )}
+                </span>
+              )}
             </div>
             <div className="flex justify-between">
               <span>Update check</span>
               <span className="text-muted-foreground">
-                {updateCheckEnabled() ? "on. Set SUPAFFI_UPDATE_CHECK=off on the server to turn it off." : "off"}
+                {checking ? <Term tip="Set SUPAFFI_UPDATE_CHECK=off on the server to turn it off.">On</Term> : "Off"}
               </span>
             </div>
           </div>

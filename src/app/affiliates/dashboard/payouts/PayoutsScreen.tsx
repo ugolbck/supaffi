@@ -7,6 +7,7 @@ import { money, moneyHint, formatDate, formatMoney } from "@/lib/format";
 import { Page, PageTitle, Tiles, Section } from "@/components/dashboard/Page";
 import { StatTile } from "@/components/dashboard/StatTile";
 import { EmptyState } from "@/components/dashboard/EmptyState";
+import { Term } from "@/components/Term";
 import { PayoutDetailsForm } from "../PayoutDetailsForm";
 
 /**
@@ -92,9 +93,13 @@ export function PayoutsScreen({
       {/* The same three words the ledger's badges use, so one state is one word
           everywhere on this dashboard. */}
       <Tiles columns={3}>
-        <StatTile label="Pending" value={money(pending)} hint={moneyHint(pending)} />
         <StatTile
-          label="Payable"
+          label={<Term tip="Payable once the refund period ends.">Pending</Term>}
+          value={money(pending)}
+          hint={moneyHint(pending)}
+        />
+        <StatTile
+          label={<Term tip={`Ready for ${merchantName} to pay you.`}>Payable</Term>}
           value={money(payable)}
           hint={payableHint || undefined}
           tone={payable.length > 0 ? "accent" : "neutral"}
@@ -133,7 +138,7 @@ export function PayoutsScreen({
             <EmptyState
               icon={<Wallet />}
               title="No payments yet"
-              body={`A payment appears here once ${merchantName} marks your commissions paid.`}
+              body={`Payments from ${merchantName} show up here.`}
             />
           ) : (
             <PaymentRows payments={payments} />

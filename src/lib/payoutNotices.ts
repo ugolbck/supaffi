@@ -8,10 +8,10 @@ import { formatCount, formatDate } from "@/lib/format";
  * than shown.
  */
 const REFUSALS: Record<string, string> = {
-  empty: "Nothing was selected, so there was nothing to pay.",
-  mixed: "A payout covers one affiliate and one currency at a time.",
+  empty: "Select at least one commission to pay.",
+  mixed: "Select commissions for one affiliate in one currency.",
   stale: STALE_PAGE,
-  refused: "The ledger refused that payout.",
+  refused: "That payout was not recorded. Reload the page and try again.",
 };
 
 export function refusalText(code: string | undefined): string | null {

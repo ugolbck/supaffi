@@ -166,7 +166,7 @@ test("a full refund voids the commission", async ({ request }) => {
   expect(res.ok()).toBe(true);
   expect((await res.json()).deliveries.map((d: { status: number }) => d.status)).toEqual([200]);
   await owner.goto(`${ADMIN}/dashboard/products/shop/commissions`);
-  await eventually(owner, () => expect(owner.getByRole("cell", { name: "Voided" })).toBeVisible());
+  await eventually(owner, () => expect(owner.getByRole("cell", { name: "Cancelled" })).toBeVisible());
 });
 
 test("a dispute holds the commission", async ({ browser, request }) => {
@@ -188,16 +188,16 @@ test("an affiliate buying through their own link is flagged", async ({ browser }
   const buyer = await newPage(browser);
   await sale(buyer, { via: AFFILIATE.code, email: AFFILIATE.email });
   await owner.goto(`${ADMIN}/dashboard/products/shop/commissions`);
-  await eventually(owner, () => expect(owner.getByRole("cell", { name: "Flagged" })).toBeVisible());
+  await eventually(owner, () => expect(owner.getByRole("cell", { name: "To review" })).toBeVisible());
   await email(OWNER.email, "Check a sale from Alice");
 
   // Confirming it voids the referral's commissions, so it asks first.
-  await owner.getByRole("row").filter({ has: owner.getByRole("cell", { name: "Flagged" }) }).getByRole("link").first().click();
-  await owner.getByRole("button", { name: "Confirm self referral and stop its commissions" }).click();
+  await owner.getByRole("row").filter({ has: owner.getByRole("cell", { name: "To review" }) }).getByRole("link").first().click();
+  await owner.getByRole("button", { name: "Confirm self referral" }).click();
   const confirm = owner.getByRole("alertdialog");
   await expect(confirm.getByText("Confirm self referral?")).toBeVisible();
   await confirm.getByRole("button", { name: "Confirm self referral" }).click();
-  await expect(owner.getByRole("cell", { name: "Flagged" })).toHaveCount(0);
+  await expect(owner.getByRole("cell", { name: "To review" })).toHaveCount(0);
 });
 
 test("a Payment Link on the merchant's page earns a commission", async ({ browser }) => {
@@ -214,7 +214,7 @@ test("a Payment Link on the merchant's page earns a commission", async ({ browse
   await eventually(owner, async () => {
     const row = owner.getByRole("row").filter({ has: owner.getByRole("cell", { name: "$15.00" }) });
     await expect(row).toBeVisible();
-    await expect(row.getByRole("cell", { name: "Flagged" })).toHaveCount(0);
+    await expect(row.getByRole("cell", { name: "To review" })).toHaveCount(0);
   });
 });
 
@@ -256,7 +256,7 @@ test("a promo code earns for its affiliate with no click", async ({ browser }) =
   await eventually(owner, async () => {
     const row = owner.getByRole("row").filter({ has: owner.getByRole("cell", { name: "$21.00" }) });
     await expect(row).toBeVisible();
-    await expect(row.getByRole("cell", { name: "Flagged" })).toHaveCount(0);
+    await expect(row.getByRole("cell", { name: "To review" })).toHaveCount(0);
   });
 
   // The owner turns it off; the affiliate can claim a new one.
@@ -286,8 +286,15 @@ test("a balance below the minimum waits, then is paid with a PayPal file and a r
   await owner.goto(`${ADMIN}/dashboard/products/shop/payouts?tab=below`);
   await eventually(owner, () => expect(owner.getByText("of $50.00 minimum")).toBeVisible());
   await expect(owner.getByRole("row").filter({ hasText: AFFILIATE.name })).toContainText("$36.00");
+  // No payout details yet: a payable row says how to get paid.
   await affiliate.goto(`${PRODUCT_DOMAIN}/affiliates/dashboard/commissions`);
-  await expect(affiliate.getByRole("cell", { name: "Below minimum, $36.00 of $50.00" }).first()).toBeVisible();
+  await affiliate.getByRole("link", { name: "Add payout details to get paid" }).first().click();
+  await affiliate.waitForURL(/\/affiliates\/dashboard\/payouts$/);
+  await affiliate.getByLabel("PayPal").fill("alice@paypal.test");
+  await affiliate.getByRole("button", { name: "Save" }).click();
+  await expect(affiliate.getByText("Saved")).toBeVisible();
+  await affiliate.goto(`${PRODUCT_DOMAIN}/affiliates/dashboard/commissions`);
+  await expect(affiliate.getByRole("cell", { name: "Paid once your balance reaches $50.00" }).first()).toBeVisible();
 
   // Lowered, the same balance is ready.
   await owner.goto(`${ADMIN}/dashboard/products/shop/programs`);
@@ -295,11 +302,6 @@ test("a balance below the minimum waits, then is paid with a PayPal file and a r
   await owner.getByLabel("Minimum payout").fill("");
   await owner.getByRole("button", { name: "Save" }).click();
   await expect(owner.getByRole("dialog")).toHaveCount(0);
-
-  await affiliate.goto(`${PRODUCT_DOMAIN}/affiliates/dashboard/payouts`);
-  await affiliate.getByLabel("PayPal").fill("alice@paypal.test");
-  await affiliate.getByRole("button", { name: "Save" }).click();
-  await expect(affiliate.getByText("Saved")).toBeVisible();
 
   await owner.goto(`${ADMIN}/dashboard/products/shop/payouts`);
   const row = owner.getByRole("row").filter({ hasText: AFFILIATE.name });
@@ -338,7 +340,7 @@ test("a program imported from Rewardful keeps its links and its history", async 
   await owner.getByRole("button", { name: "Read my program" }).click();
 
   // Read by the worker; nothing is written until the owner says so.
-  await expect(owner.getByText("Read from Rewardful. Nothing is written yet.")).toBeVisible({ timeout: 60_000 });
+  await expect(owner.getByText("Read from Rewardful. Nothing imported yet.")).toBeVisible({ timeout: 60_000 });
   await expect(owner.getByText("$25.00 (1)")).toBeVisible();
   await owner.getByRole("button", { name: "Import", exact: true }).click();
   await expect(owner.getByText("Imported from Rewardful")).toBeVisible({ timeout: 60_000 });
@@ -360,7 +362,7 @@ test("a program imported from Rewardful keeps its links and its history", async 
 
   // Told only when the owner invites him.
   await owner.goto(`${ADMIN}/dashboard/products/shop/import`);
-  await owner.getByRole("button", { name: "Invite affiliates to set a password" }).click();
+  await owner.getByRole("button", { name: "Invite affiliates" }).click();
   await expect(owner.getByText("1 invited.")).toBeVisible();
   const invite = await email("bob@example.com", "Your Shop affiliate account is ready");
   expect(linkIn(invite.text, `${PRODUCT_DOMAIN}/affiliates/password?token=`)).toBeTruthy();
@@ -377,7 +379,7 @@ test("an affiliate who forgot their password gets a link by email", async ({ bro
   const visitor = await newPage(browser);
   await visitor.goto(`${PRODUCT_DOMAIN}/affiliates/login`);
   await visitor.getByRole("link", { name: "Forgot password?" }).click();
-  await visitor.getByText("Reset your password").waitFor();
+  await visitor.getByText("Set or reset your password").waitFor();
   await visitor.getByLabel("Email").fill(AFFILIATE.email);
   await visitor.getByRole("button", { name: "Email me a link" }).click();
   await expect(visitor.getByText("Check your email")).toBeVisible();
@@ -454,7 +456,7 @@ test("owner onboards a product that sells through Polar", async ({ request }) =>
   await owner.getByRole("spinbutton", { name: "Commission" }).fill("30");
   await owner.getByRole("button", { name: "Continue" }).click();
   await owner.waitForURL(/\/tracking$/);
-  await expect(owner.getByText("Polar checkout links need nothing more.")).toBeVisible();
+  await expect(owner.getByText("Skip this if you only use Polar checkout links.")).toBeVisible();
   await expect(owner.getByText("Script is live on polarshop.test")).toBeVisible({ timeout: 90_000 });
   await owner.getByRole("button", { name: "Finish" }).click();
   const live = owner.getByRole("dialog", { name: "Your affiliate program is live" });
@@ -481,7 +483,7 @@ test("a Polar checkout link sale earns, and its refund takes it back", async ({ 
 
   const refund = await request.post("http://127.0.0.1:12112/_test/refund", { data: { order: result.order } });
   expect((await refund.json()).deliveries.map((d: { status: number }) => d.status)).toEqual([200]);
-  await eventually(owner, () => expect(owner.getByRole("cell", { name: "Voided" })).toBeVisible());
+  await eventually(owner, () => expect(owner.getByRole("cell", { name: "Cancelled" })).toBeVisible());
 });
 
 test("a Polar promo code earns for its affiliate with no click", async ({ browser, request }) => {

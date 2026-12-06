@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Sheet,
   SheetContent,
@@ -24,12 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { CommissionStatus } from "@/lib/commission";
 import { voidReasonText, flagReasonText } from "@/lib/commissionReason";
-import {
-  markPaidAction,
-  confirmFraudAction,
-  dismissFlagAction,
-  voidAction,
-} from "./commissionActions";
+import { confirmFraudAction, dismissFlagAction, voidAction } from "./commissionActions";
 
 /**
  * One commission in detail, and the one action that fits the state it is in.
@@ -48,11 +44,6 @@ export type SheetCommission = {
   disputed?: boolean;
   /** Already carries its currency, since amounts are never converted. */
   amount: string;
-  /**
-   * The same amount as a plain two-decimal figure, no currency. Bound into
-   * Mark paid, which records the commission at exactly this figure.
-   */
-  payTotal: string;
   /** What this commission was before a partial refund reduced it. Null when unchanged. */
   grossAmount: string | null;
   affiliate: string;
@@ -73,7 +64,12 @@ export type SheetCommission = {
   promoCodeLabel?: string | null;
   /** The link that click came through, when it still has one. */
   linkLabel: string | null;
-  reference: { text: string; href: string | null } | null;
+  /** The sale in the payment provider, and where it opens there when it can. */
+  reference: { provider: string; href: string | null } | null;
+  /** What the customer paid, with its currency. */
+  sale?: string | null;
+  /** This affiliate's row on Payouts, for a payable commission. */
+  payHref?: string | null;
   /** A refund adjustment row an older version wrote. It has no referral to confirm. */
   isAdjustment?: boolean;
   /** The Owner already confirmed this commission's referral as a self referral. */
@@ -83,9 +79,9 @@ export type SheetCommission = {
 const STATUS_LABELS: Record<CommissionStatus, string> = {
   PENDING: "Pending",
   PAYABLE: "Payable",
-  FLAGGED: "Flagged",
+  FLAGGED: "To review",
   PAID: "Paid",
-  VOIDED: "Voided",
+  VOIDED: "Cancelled",
 };
 
 function Line({ label, children }: { label: string; children: React.ReactNode }) {
@@ -142,13 +138,10 @@ export function CommissionSheet({
   commission,
   product,
   listHref,
-  renderedAt,
 }: {
   commission: SheetCommission;
   product: { id: string; slug: string };
   listHref: string;
-  /** When the page read this commission, as an ISO string. Bound into Mark paid. */
-  renderedAt: string;
 }) {
   const router = useRouter();
 
@@ -168,13 +161,15 @@ export function CommissionSheet({
     commission.selfReferralConfirmed === true &&
     !(commission.status === "VOIDED" && commission.voidReason === "confirmed self-referral");
 
-  const confirmForm = (
+  // Loud only where the checks asked for a decision; anywhere else it is a
+  // quiet way to report one they missed.
+  const confirmForm = (variant: "destructive" | "link") => (
     <ConfirmedForm
       action={confirmFraudAction.bind(null, listHref, product, commission.id)}
-      label="Confirm self referral and stop its commissions"
-      variant="destructive"
+      label={variant === "destructive" ? "Confirm self referral" : "Report self referral"}
+      variant={variant}
       title="Confirm self referral?"
-      description="Every unpaid commission from this referral is voided, and it earns nothing more."
+      description="Every unpaid commission from this referral is cancelled, and it earns nothing more."
       confirmLabel="Confirm self referral"
     />
   );
@@ -254,32 +249,30 @@ export function CommissionSheet({
             <Line label="Status">
               {commission.disputed
                 ? commission.status === "FLAGGED"
-                  ? "Flagged, disputed"
+                  ? "To review, disputed"
                   : "Disputed"
                 : STATUS_LABELS[commission.status]}
             </Line>
             {commission.status !== "VOIDED" && (
               <Line label="Payable on">{commission.payableLabel}</Line>
             )}
-            <Line label="Sale">
-              {commission.reference ? (
-                commission.reference.href ? (
+            {commission.reference && (commission.sale || commission.reference.href) && (
+              <Line label="Sale">
+                {commission.sale && <span className="tabular-nums">{commission.sale}</span>}
+                {commission.sale && commission.reference.href && " · "}
+                {commission.reference.href && (
                   <a
                     href={commission.reference.href}
                     target="_blank"
                     rel="noreferrer"
-                    className="cursor-pointer font-mono text-xs underline underline-offset-2"
+                    className="cursor-pointer underline underline-offset-2"
                   >
-                    {commission.reference.text}
+                    Open in {commission.reference.provider}
                   </a>
-                ) : (
-                  <span className="font-mono text-xs">{commission.reference.text}</span>
-                )
-              ) : (
-                <span className="text-muted-foreground">No reference</span>
-              )}
-            </Line>
-            {commission.clickLabel && <Line label="Click">{commission.clickLabel}</Line>}
+                )}
+              </Line>
+            )}
+            {commission.clickLabel && <Line label="Clicked">{commission.clickLabel}</Line>}
             {commission.promoCodeLabel && (
               <Line label="Promo code">
                 <span className="font-mono text-xs">{commission.promoCodeLabel}</span>
@@ -292,36 +285,28 @@ export function CommissionSheet({
             )}
           </div>
 
-          {commission.status === "PAYABLE" && (
-            <form
-              action={markPaidAction.bind(
-                null,
-                listHref,
-                product,
-                [{ id: commission.id, amount: commission.payTotal }],
-                renderedAt
-              )}
-            >
-              <Button type="submit" size="sm" className="cursor-pointer">
-                Mark paid
-              </Button>
-            </form>
+          {/* Paid with the rest of the affiliate's balance, on Payouts. */}
+          {commission.status === "PAYABLE" && commission.payHref && (
+            <Button size="sm" className="cursor-pointer self-start" render={<Link href={commission.payHref} />}>
+              Pay on Payouts
+            </Button>
           )}
 
           {commission.status === "PENDING" && (
-            // A reason, because a voided commission is read months later by
+            // A reason, because a cancelled commission is read months later by
             // somebody asking why an affiliate was not paid for a sale.
             <ConfirmedForm
               action={voidAction.bind(null, listHref, product, commission.id)}
               className="flex flex-col gap-2"
-              label="Void"
+              label="Cancel"
               variant="secondary"
-              title="Void this commission?"
+              title="Cancel this commission?"
               description="The affiliate is not paid for this sale."
-              confirmLabel="Void"
+              confirmLabel="Cancel commission"
+              dismissLabel="Keep it"
               layout={(button) => (
                 <>
-                  <span className="text-sm font-medium">Void this commission</span>
+                  <span className="text-sm font-medium">Cancel this commission</span>
                   <div className="flex gap-2">
                     <Input name="reason" placeholder="Reason" aria-label="Reason" maxLength={200} className="flex-1" />
                     {button}
@@ -333,10 +318,10 @@ export function CommissionSheet({
 
           {commission.status === "FLAGGED" && (
             <div className="flex gap-2">
-              {canConfirm && confirmForm}
+              {canConfirm && confirmForm("destructive")}
               <form action={dismissFlagAction.bind(null, listHref, product, commission.id)}>
                 <Button type="submit" size="sm" variant="secondary" className="cursor-pointer">
-                  Dismiss flag
+                  Approve
                 </Button>
               </form>
             </div>
@@ -346,7 +331,7 @@ export function CommissionSheet({
             <p className="text-sm text-muted-foreground">{commission.stateLabel}</p>
           )}
 
-          {commission.status !== "FLAGGED" && canConfirm && confirmForm}
+          {commission.status !== "FLAGGED" && canConfirm && confirmForm("link")}
 
           {confirmedNote && <p className="text-sm text-muted-foreground">Self referral confirmed</p>}
         </div>
@@ -357,7 +342,7 @@ export function CommissionSheet({
 
 /**
  * A form whose button asks first. For the two writes in this panel that cannot
- * be taken back: voiding a commission, and confirming a self referral. The
+ * be taken back: cancelling a commission, and confirming a self referral. The
  * dialog's button submits the form by its id, so what was typed in it goes
  * along.
  */
@@ -368,15 +353,18 @@ function ConfirmedForm({
   title,
   description,
   confirmLabel,
+  dismissLabel = "Cancel",
   layout = (button) => button,
   className,
 }: {
   action: (formData: FormData) => void | Promise<void>;
   label: string;
-  variant: "secondary" | "destructive";
+  variant: "secondary" | "destructive" | "link";
   title: string;
   description: string;
   confirmLabel: string;
+  /** The dialog's way out, when "Cancel" would read as the action itself. */
+  dismissLabel?: string;
   /** Where the button goes among the form's own fields. */
   layout?: (button: React.ReactNode) => React.ReactNode;
   className?: string;
@@ -403,7 +391,17 @@ function ConfirmedForm({
       className={className}
     >
       {layout(
-        <Button type="button" size="sm" variant={variant} className="cursor-pointer" disabled={sent} onClick={() => setOpen(true)}>
+        <Button
+          type="button"
+          size="sm"
+          variant={variant}
+          className={cn(
+            "cursor-pointer",
+            variant === "link" && "h-auto self-start px-0 text-xs text-muted-foreground hover:text-foreground"
+          )}
+          disabled={sent}
+          onClick={() => setOpen(true)}
+        >
           {label}
         </Button>
       )}
@@ -414,7 +412,7 @@ function ConfirmedForm({
             <AlertDialogDescription>{description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="cursor-pointer">Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="cursor-pointer">{dismissLabel}</AlertDialogCancel>
             <AlertDialogAction
               type="submit"
               form={id}

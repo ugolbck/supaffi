@@ -35,7 +35,7 @@ const NOT_CONNECTED: CheckResult = { ok: false, detail: "Not connected yet" };
  * its checks shows grey dots rather than a wall of red crosses.
  */
 const CHECKING: CheckResult = { ok: false, detail: "Checking" };
-const NO_ADDRESS: CheckResult = { ok: false, detail: "This server's address is not configured" };
+const NO_ADDRESS: CheckResult = { ok: false, detail: "Set SUPAFFI_HOST_IP on the server, then check again." };
 const FAILED: CheckResult = { ok: false, detail: "Could not check" };
 const NO_DOMAIN: CheckResult = { ok: false, detail: "No domain set" };
 

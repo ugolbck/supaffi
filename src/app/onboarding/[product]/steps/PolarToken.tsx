@@ -19,7 +19,7 @@ export function PolarToken({ ctx }: { ctx: Ctx }) {
   return (
     <StepShell
       step={displayStep("payments")}
-      title="Let Supaffi receive your Polar sales"
+      title="Connect Polar"
       lede="In Polar, create an organization access token with the webhooks:read, webhooks:write, discounts:read and discounts:write scopes."
       action={
         stored ? (

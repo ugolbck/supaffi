@@ -14,6 +14,7 @@ import { Page, PageTitle, Section } from "@/components/dashboard/Page";
 import { CheckList } from "@/components/onboarding/CheckList";
 import { dnsCheckRows, ownershipCheckRow, type CheckRow } from "@/components/onboarding/checkRows";
 import { OwnershipRecordTable, OwnershipRecordTitle } from "@/components/onboarding/OwnershipRecord";
+import { AddressRecordTable } from "@/components/onboarding/AddressRecord";
 import { proveDomain } from "@/lib/domainProof";
 import { isDevInstance } from "@/lib/instanceMode";
 import { isLocalDomain } from "@/lib/url";
@@ -24,6 +25,7 @@ import { MailSettings } from "./MailSettings";
 import { VerifyDomainButton } from "./VerifyDomainButton";
 import { mailStatus } from "@/lib/mail";
 import {
+  recheckDnsAction,
   replacePolarTokenAction,
   replaceStripeKeyAction,
   replaceWebhookSecretAction,
@@ -111,8 +113,8 @@ export default async function SettingsPage({
   const paymentRows: CheckRow[] = [
     {
       id: "payment-key",
-      state: !setup.paymentKeyStored ? "pending" : checks.payments.key.ok ? "ok" : "failed",
-      pending: polar ? "No Polar token yet" : "No Stripe key yet",
+      state: checks.payments.key.ok ? "ok" : "failed",
+      pending: "Checking",
       passed: `Connected to ${provider}`,
       failed: polar ? "Polar rejected the token" : "Stripe rejected the key",
       hint: "Replace it with a new one.",
@@ -121,8 +123,8 @@ export default async function SettingsPage({
     {
       id: "webhook-secret",
       state: !setup.webhookSecretStored ? "pending" : checks.payments.webhook.ok ? "ok" : "pending",
-      pending: setup.webhookSecretStored ? `Waiting for the first event from ${provider}` : "No webhook yet",
-      passed: `Receiving events from ${provider}`,
+      pending: setup.webhookSecretStored ? `No sales from ${provider} yet` : "Not receiving sales yet",
+      passed: `Receiving sales from ${provider}`,
       action: replaceLink("webhook-secret"),
     },
   ];
@@ -135,12 +137,14 @@ export default async function SettingsPage({
       ]
     : [];
   // No domain, nothing to look up: the empty field says what to do.
-  const dnsRows: CheckRow[] = local || !merchant.domain ? [] : [...ownershipRows, ...dnsCheckRows(checks.dns)];
+  const addressRows = local || !merchant.domain ? [] : dnsCheckRows(checks.dns);
+  const dnsRows: CheckRow[] = addressRows.length > 0 ? [...ownershipRows, ...addressRows] : [];
+  const addressLive = addressRows.every((row) => row.state === "ok");
 
   const sheets = {
     "payment-key": polar
       ? {
-          title: "Replace the Polar token",
+          title: setup.paymentKeyStored ? "Replace the Polar token" : "Connect Polar",
           lede: "An organization access token with the webhooks:read, webhooks:write, discounts:read and discounts:write scopes.",
           createLabel: "Open Polar",
           createUrl: polarDashboardUrl(merchant.paymentSandbox),
@@ -149,8 +153,8 @@ export default async function SettingsPage({
           action: replacePolarTokenAction.bind(null, productRef),
         }
       : {
-      title: "Replace the Stripe key",
-      lede: "The link opens Stripe with the permissions already ticked. It never moves money.",
+      title: setup.paymentKeyStored ? "Replace the Stripe key" : "Connect Stripe",
+      lede: "Create a key in Stripe, then paste it below.",
       createLabel: "Create key in Stripe",
       createUrl: restrictedKeyUrl(merchant.name),
       fieldLabel: "Paste the new key",
@@ -159,7 +163,7 @@ export default async function SettingsPage({
     },
     "webhook-secret": {
       title: "Replace the signing secret",
-      lede: `${provider} signs every event it sends with this.`,
+      lede: undefined,
       createLabel: `Open ${provider} webhooks`,
       createUrl: webhooksUrl,
       fieldLabel: "Paste the signing secret",
@@ -188,6 +192,12 @@ export default async function SettingsPage({
           lights={
             dnsRows.length > 0 ? (
               <>
+                {!addressLive && (
+                  <div className="border-b border-neutral-200 bg-white">
+                    <p className="px-4 pt-3 pb-1 text-[13px] font-medium">Add this record at your DNS provider</p>
+                    <AddressRecordTable domain={merchant.domain} />
+                  </div>
+                )}
                 {ownership?.record && (
                   <div className="border-b border-neutral-200 bg-white">
                     <p className="px-4 pt-3 pb-1 text-[13px] font-medium">
@@ -196,7 +206,7 @@ export default async function SettingsPage({
                     <OwnershipRecordTable record={ownership.record} />
                   </div>
                 )}
-                <CheckList rows={dnsRows} />
+                <CheckList rows={dnsRows} onRecheck={recheckDnsAction.bind(null, productRef)} />
               </>
             ) : null
           }
@@ -228,20 +238,31 @@ export default async function SettingsPage({
           <div className="grid grid-cols-[7rem_1fr] gap-4 px-5 py-4">
             <div className="flex flex-col gap-0.5 pt-3">
               <span className="text-sm">{provider}</span>
-              <span className="text-xs text-muted-foreground">
-                {polar ? (setup.paymentKeyStored ? "Organization token" : "Not connected") : keyKind ? KEY_LABEL[keyKind] : "Not connected"}
-              </span>
+              {setup.paymentKeyStored && (
+                <span className="text-xs text-muted-foreground">
+                  {polar ? "Organization token" : keyKind ? KEY_LABEL[keyKind] : null}
+                </span>
+              )}
             </div>
-            <div className="rounded-(--radius) border border-neutral-200 bg-neutral-50">
-              <CheckList rows={paymentRows} />
-            </div>
+            {setup.paymentKeyStored ? (
+              <div className="rounded-(--radius) border border-neutral-200 bg-neutral-50">
+                <CheckList rows={paymentRows} />
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-3 rounded-(--radius) border border-neutral-200 px-4 py-3">
+                <span className="text-sm text-muted-foreground">Not connected</span>
+                <Button size="sm" className="cursor-pointer" render={<Link href={`${settingsHref}?replace=payment-key`} />}>
+                  Connect
+                </Button>
+              </div>
+            )}
           </div>
           {keyKind === "secret" && (
             <p className="px-5 py-3 text-xs text-muted-foreground">
               This is a full account key. A restricted key is safer.{" "}
-              <a className="cursor-pointer underline" href={restrictedKeyUrl(merchant.name)} target="_blank" rel="noreferrer">
-                Create one in Stripe
-              </a>
+              <Link className="cursor-pointer underline" href={`${settingsHref}?replace=payment-key`}>
+                Replace key
+              </Link>
             </p>
           )}
         </div>

@@ -5,7 +5,7 @@ import type { CurrencyTotal } from "@/lib/analytics";
 import { isUniqueConstraintError } from "@/lib/prismaErrors";
 import { suggestedCodes } from "@/lib/coupon";
 import { paymentProviderFor } from "@/lib/payments";
-import type { PromoCodeAdapter, PromoMerchant } from "@/lib/payments/types";
+import type { PromoCodeAdapter, PromoFailure, PromoMerchant } from "@/lib/payments/types";
 
 /**
  * Promo codes that credit an Affiliate, on whichever payment provider the
@@ -26,7 +26,7 @@ const MAX_CODE_LENGTH = 200;
 export type PromoCodeRow = { id: string; code: string; discountLabel: string | null };
 
 /** `keyLacksPermission` sends the Owner to replace the key, from the form. */
-export type PromoCodeResult = { ok: true } | { ok: false; error: string; keyLacksPermission?: true };
+export type PromoCodeResult = { ok: true } | PromoFailure;
 
 const ACTIVE = { disabledAt: null } as const;
 
@@ -99,7 +99,7 @@ const CODE_PATTERN = /^[A-Z0-9]{3,20}$/;
  */
 async function issue(affiliateId: string, rawCode: string): Promise<PromoCodeResult> {
   const code = rawCode.trim().toUpperCase();
-  if (!CODE_PATTERN.test(code)) return { ok: false, error: "Use 3 to 20 letters or numbers" };
+  if (!CODE_PATTERN.test(code)) return { ok: false, error: "Use 3 to 20 letters or numbers", reason: "format" };
 
   const affiliate = await db.affiliate.findUnique({
     where: { id: affiliateId },
@@ -114,12 +114,14 @@ async function issue(affiliateId: string, rawCode: string): Promise<PromoCodeRes
   if (!affiliate) return { ok: false, error: "Affiliate not found" };
   const { discountRef, discountLabel } = affiliate.program;
   if (!discountRef) return { ok: false, error: "This program has no discount" };
-  if (affiliate.promoCodes.length > 0) return { ok: false, error: "There is already a code" };
+  if (affiliate.promoCodes.length > 0) return { ok: false, error: "There is already a code", reason: "hasCode" };
   const ready = codesFor(affiliate.merchant);
   if (!("codes" in ready)) return ready;
   // A turned off code is inactive in the provider, which would let its text
   // be used again. Refused here, so a code that leaked stays dead.
-  if ((await usedBefore(affiliate.merchant.ownerId, [code])).length > 0) return { ok: false, error: "That code is taken" };
+  if ((await usedBefore(affiliate.merchant.ownerId, [code])).length > 0) {
+    return { ok: false, error: "That code is taken", reason: "taken" };
+  }
 
   const created = await ready.codes.createCode(affiliate.merchant, {
     discountRef,

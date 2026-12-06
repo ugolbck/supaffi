@@ -4,6 +4,7 @@ import { requireAffiliate } from "@/app/affiliates/requireAffiliate";
 import {
   listAffiliateCommissions,
   getAffiliateCommissionTotals,
+  getAffiliatePayoutDetails,
   type AffiliateCommissionStatus,
 } from "@/lib/affiliate";
 import { payableShortfalls } from "@/lib/payoutMinimum";
@@ -45,10 +46,11 @@ export default async function AffiliateCommissionsPage({
   const status = parseStatus(query.status);
   const page = sanitizePage(query.page);
 
-  const [{ rows, total }, totals, shortfalls] = await Promise.all([
+  const [{ rows, total }, totals, shortfalls, payoutDetails] = await Promise.all([
     listAffiliateCommissions(affiliateId, { page, pageSize: PAGE_SIZE, status }),
     getAffiliateCommissionTotals(affiliateId),
     payableShortfalls({ affiliateId }),
+    getAffiliatePayoutDetails(affiliateId),
   ]);
   const shortfallByCurrency = Object.fromEntries(
     [...shortfalls].map(([key, shortfall]) => [key.slice(affiliateId.length + 1), shortfall])
@@ -114,7 +116,7 @@ export default async function AffiliateCommissionsPage({
       {/* Flush and clipped: the rows are the card, and the table scrolls
           inside it so the page never does. */}
       <Section flush scroll className="overflow-hidden">
-        <CommissionLedger rows={ledgerRows} filtered={status !== null} />
+        <CommissionLedger rows={ledgerRows} filtered={status !== null} payoutDetailsMissing={payoutDetails === null} />
       </Section>
 
       <TablePagination

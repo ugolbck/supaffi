@@ -42,7 +42,7 @@ export async function connectPolarToken(ownerId: string, merchantId: string, tok
 
   if (merchant.webhookEndpointId) {
     const seen = await endpointSeenBy(connection, merchant.webhookEndpointId);
-    if (seen === "unreachable") return { error: "Could not reach Polar" };
+    if (seen === "unreachable") return { error: "Could not reach Polar. Try again." };
     if (seen === "yes") {
       await connectPaymentProvider(ownerId, merchantId, { secretKey: token, sandbox: check.sandbox });
       return { error: null };

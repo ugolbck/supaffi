@@ -52,7 +52,7 @@ export async function sendTestEmailAction(product: ProductRef): Promise<MailForm
     select: { name: true, owner: { select: { email: true } } },
   });
   const settings = merchant ? await smtpSettings(product.id) : null;
-  if (!merchant || !settings) return { error: "Email is off", sentTo: "" };
+  if (!merchant || !settings) return { error: "Connect a mail server first.", sentTo: "" };
   try {
     await sendWith(settings, testEmail({ to: merchant.owner.email, product: merchant.name }));
   } catch (err) {

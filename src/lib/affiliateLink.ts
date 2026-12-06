@@ -272,7 +272,7 @@ export async function deleteLink(
       select: { code: true, isPrimary: true, affiliate: { select: { merchantId: true } } },
     });
     if (!link) return { error: LINK_GONE };
-    if (link.isPrimary) return { error: "Your signup link cannot be deleted." };
+    if (link.isPrimary) return { error: "Your main link can't be deleted." };
     if (await retiredCodesFull(tx, affiliateId, null)) return { error: TOO_MANY_RETIRED };
 
     await lockLinkCodes(tx, [link.code]);

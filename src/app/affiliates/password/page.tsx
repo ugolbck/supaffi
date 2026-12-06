@@ -26,7 +26,12 @@ export default async function AffiliatePasswordPage({
 
   return (
     <CenteredShell>
-      <SetPasswordForm action={setAffiliatePassword.bind(null, token)} canReset={canReset} email={email} />
+      <SetPasswordForm
+        action={setAffiliatePassword.bind(null, token)}
+        canReset={canReset}
+        email={email}
+        merchantName={merchant?.name ?? "the program owner"}
+      />
     </CenteredShell>
   );
 }

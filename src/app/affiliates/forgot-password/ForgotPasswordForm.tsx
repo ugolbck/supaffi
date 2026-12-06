@@ -19,7 +19,7 @@ export function ForgotPasswordForm({ merchantName }: { merchantName: string }) {
           <MailCheck aria-hidden className="mb-1 size-5 text-primary" />
           <CardTitle>Check your email</CardTitle>
           <CardDescription className="text-pretty">
-            If {state.sentTo} has an account, a link to set your password is on its way. It works for 1 hour.
+            If {state.sentTo} has an account, we sent it a link. It works for 1 hour.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -37,7 +37,7 @@ export function ForgotPasswordForm({ merchantName }: { merchantName: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Reset your password</CardTitle>
+        <CardTitle>Set or reset your password</CardTitle>
         <CardDescription>{merchantName} affiliate program</CardDescription>
       </CardHeader>
       <CardContent>

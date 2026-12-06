@@ -32,16 +32,16 @@ await ${call}({
 
 const GUIDES: Record<PaymentProvider, CheckoutGuide> = {
   STRIPE: {
-    where: "Wherever you create the Stripe Checkout Session, server side.",
-    then: "Then, wherever you create the Stripe checkout session.",
-    hosted: "Stripe Payment Links, buy buttons and pricing tables need nothing more.",
+    where: "Add this where your server creates the Stripe checkout session.",
+    then: "Then add this where your server creates the Stripe checkout session.",
+    hosted: "Skip this if you only use Stripe Payment Links, buy buttons or pricing tables.",
     snippet: snippet("stripe.checkout.sessions.create"),
     prompt: { provider: "Stripe Checkout", hosted: "Stripe Payment Links, buy buttons or pricing tables" },
   },
   POLAR: {
-    where: "Wherever you create the Polar checkout session, server side.",
-    then: "Then, wherever you create the Polar checkout session.",
-    hosted: "Polar checkout links need nothing more.",
+    where: "Add this where your server creates the Polar checkout session.",
+    then: "Then add this where your server creates the Polar checkout session.",
+    hosted: "Skip this if you only use Polar checkout links.",
     snippet: snippet("polar.checkouts.create"),
     prompt: { provider: "Polar checkout", hosted: "Polar checkout links" },
   },

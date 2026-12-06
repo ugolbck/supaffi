@@ -20,7 +20,7 @@ describe("stripeKeyWorks", () => {
       customers: { list: async () => { throw Object.assign(new Error("no"), { type: "StripeAuthenticationError" }); } },
     }));
     expect(result.ok).toBe(false);
-    expect(result.detail).toMatch(/not valid/i);
+    expect(result.detail).toMatch(/does not accept this key/i);
   });
 
   it("refuses a key that is not a Stripe key at all", async () => {

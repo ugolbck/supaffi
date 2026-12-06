@@ -187,8 +187,10 @@ export function PayoutQueue({
             {rows.map((row) => (
               <TableRow
                 key={key(row)}
+                // The address a payable commission links to from its own sheet.
+                id={`payout-${row.affiliateId}-${row.currency}`}
                 data-state={selected.has(key(row)) ? "selected" : undefined}
-                className="border-neutral-200 hover:bg-neutral-50 data-[state=selected]:bg-accent-50"
+                className="scroll-mt-9 border-neutral-200 hover:bg-neutral-50 target:bg-accent-50 data-[state=selected]:bg-accent-50"
               >
                 <TableCell className="pl-4">
                   <Checkbox
@@ -213,7 +215,15 @@ export function PayoutQueue({
                   {row.payoutDetails ? (
                     <CopyValue value={row.payoutDetails} />
                   ) : (
-                    <span className="text-status-warning">Not given yet</span>
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="text-status-warning">Not added yet</span>
+                      <a
+                        href={`mailto:${encodeURIComponent(row.affiliateEmail)}?subject=${encodeURIComponent("Your payout details")}`}
+                        className="cursor-pointer text-xs font-medium underline underline-offset-[3px]"
+                      >
+                        Ask for details
+                      </a>
+                    </span>
                   )}
                 </TableCell>
                 <TableCell className="text-right text-muted-foreground tabular-nums">

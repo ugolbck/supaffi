@@ -560,12 +560,12 @@ describe.skipIf(!hasDatabase)("an Owner only reaches their own products and data
       const details = form({ name: "Taken", domain: `taken-${tag}.example.com`, websiteUrl: "https://taken.example.com" });
       expect(await outcome(() => updateProductAction(a.product, { error: "" }, details))).toBe("redirect:/dashboard");
       expect(await outcome(() => replaceStripeKeyAction(a.product, { error: "" }, form({ value: "rk_test_other" })))).toBe(
-        "Merchant not found"
+        "redirect:/dashboard"
       );
       expect(
         await outcome(() => replaceWebhookSecretAction(a.product, { error: "" }, form({ value: "whsec_other" })))
       ).toBe("Merchant not found");
-      expect(await outcome(() => deleteProductAction(a.product, form({ confirm: "Product a" })))).toBe("redirect:/dashboard");
+      expect(await outcome(() => deleteProductAction(a.product, { error: "" }, form({ confirm: "Product a" })))).toBe("redirect:/dashboard");
       expect(upgradeSpy).not.toHaveBeenCalled();
       expect(moveSpy).not.toHaveBeenCalled();
       expect(await snapshot(a)).toEqual(before);
@@ -574,7 +574,7 @@ describe.skipIf(!hasDatabase)("an Owner only reaches their own products and data
     it("mail settings: refuses another Owner's product", async () => {
       const mail = form({ host: "smtp.evil.example", port: "587", user: "u", password: "p", from: "x@evil.example" });
       expect(await connectMailAction(a.product, { error: "", sentTo: "" }, mail)).toEqual({ error: "Product not found", sentTo: "" });
-      expect(await sendTestEmailAction(a.product)).toEqual({ error: "Email is off", sentTo: "" });
+      expect(await sendTestEmailAction(a.product)).toEqual({ error: "Connect a mail server first.", sentTo: "" });
       // Both answer nothing either way, so the snapshot is the check.
       await expect(disconnectMailAction(a.product)).resolves.toBeUndefined();
       await expect(setMailSwitchAction(a.product, "notifyNewSales", false)).resolves.toBeUndefined();
