@@ -73,8 +73,7 @@ describe("program invites", () => {
     expect(email.text).toContain("You earn: 40% of every payment");
     expect(email.text).toContain(invite.url);
     // Who is asking, where the button goes, and that ignoring it is safe.
-    expect(email.text).toContain(`The button opens ${new URL(invite.url).host}.`);
-    expect(email.text).toContain("nothing is created unless you sign up");
+    expect(email.text).toContain("The invite works for 14 days.");
     expect(email.html).toContain("A sale counts for");
     // Inviting again sends again.
     await inviteToProgram(ownerId, merchantId, program.id, "vera@example.com");

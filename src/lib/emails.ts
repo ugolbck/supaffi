@@ -218,7 +218,7 @@ export function programInviteEmail(args: {
       { text: `Sign up with ${args.to}, choose your link and start sharing.` },
     ],
     button: { label: "Join the program", href: args.href },
-    footnote: `The button opens ${new URL(args.href).host}. This invite is for ${args.to} only and works for 14 days. Not expecting it? Ignore this email: nothing is created unless you sign up.`,
+    footnote: "The invite works for 14 days.",
   });
 }
 
