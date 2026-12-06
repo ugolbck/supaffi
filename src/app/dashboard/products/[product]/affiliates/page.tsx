@@ -44,7 +44,7 @@ export default async function AffiliatesPage({
   searchParams,
 }: {
   params: Promise<{ product: string }>;
-  searchParams: Promise<{ program?: string; q?: string; page?: string; affiliate?: string }>;
+  searchParams: Promise<{ program?: string; q?: string; page?: string; affiliate?: string; invite?: string }>;
 }) {
   const { product } = await params;
   const query = await searchParams;
@@ -211,12 +211,13 @@ export default async function AffiliatesPage({
 
   // Where Invite sits: a program to invite to, and a subdomain the link can
   // point at. Without the subdomain, the way to set it instead.
-  const inviteControl = (size?: "sm") =>
+  const inviteControl = (size?: "sm", defaultOpen = false) =>
     merchant.domain ? (
       <InviteButton
         product={{ id: merchant.id, slug: merchant.slug }}
         programs={programs.map((p) => ({ id: p.id, name: p.name }))}
         defaultProgramId={filterProgram?.id ?? null}
+        defaultOpen={defaultOpen}
         size={size}
       />
     ) : (
@@ -242,7 +243,7 @@ export default async function AffiliatesPage({
               query={filters.query ?? ""}
               anyFilterActive={anyFilterActive}
             />
-            {programs.length > 0 ? inviteControl() : toolbarNewProgramButton}
+            {programs.length > 0 ? inviteControl(undefined, query.invite === "1") : toolbarNewProgramButton}
           </>
         }
       />

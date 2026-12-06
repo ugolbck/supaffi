@@ -16,15 +16,18 @@ export function InviteButton({
   product,
   programs,
   defaultProgramId = null,
+  defaultOpen = false,
   size,
 }: {
   product: { id: string; slug: string };
   programs: { id: string; name: string }[];
   /** The program the list is filtered to, picked first. */
   defaultProgramId?: string | null;
+  /** Opened on arrival, from a program card's Invite button. */
+  defaultOpen?: boolean;
   size?: "sm";
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [email, setEmail] = useState("");
   const [programId, setProgramId] = useState(defaultProgramId ?? programs[0]?.id ?? "");
   const [error, setError] = useState("");
@@ -38,6 +41,12 @@ export function InviteButton({
       onOpenChange={(next) => {
         setOpen(next);
         if (!next) {
+          // Closing drops ?invite from the address, so a reload does not reopen it.
+          const url = new URL(window.location.href);
+          if (url.searchParams.has("invite")) {
+            url.searchParams.delete("invite");
+            window.history.replaceState(null, "", url);
+          }
           setEmail("");
           setError("");
           setSent(null);
