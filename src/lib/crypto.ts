@@ -17,9 +17,15 @@ function getKey(): Buffer {
   return Buffer.from(key, "hex");
 }
 
-export function encrypt(plaintext: string): string {
+/**
+ * `context`, when given, is bound in as GCM additional data: the ciphertext
+ * then only decrypts with the same context, so a value made for one use
+ * cannot be passed off as another.
+ */
+export function encrypt(plaintext: string, context?: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", getKey(), iv);
+  if (context !== undefined) cipher.setAAD(Buffer.from(context, "utf8"));
   const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const authTag = cipher.getAuthTag();
   return [iv, authTag, encrypted].map((b) => b.toString("hex")).join(":");
@@ -30,7 +36,7 @@ export function encrypt(plaintext: string): string {
 // is not ours and is refused before it reaches the decipher.
 const AUTH_TAG_LENGTH = 16;
 
-export function decrypt(ciphertext: string): string {
+export function decrypt(ciphertext: string, context?: string): string {
   const [ivHex, authTagHex, encryptedHex] = ciphertext.split(":");
   const authTag = Buffer.from(authTagHex ?? "", "hex");
   if (authTag.length !== AUTH_TAG_LENGTH) {
@@ -39,6 +45,7 @@ export function decrypt(ciphertext: string): string {
   const decipher = createDecipheriv("aes-256-gcm", getKey(), Buffer.from(ivHex, "hex"), {
     authTagLength: AUTH_TAG_LENGTH,
   });
+  if (context !== undefined) decipher.setAAD(Buffer.from(context, "utf8"));
   decipher.setAuthTag(authTag);
   const decrypted = Buffer.concat([
     decipher.update(Buffer.from(encryptedHex, "hex")),
