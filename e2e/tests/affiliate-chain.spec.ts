@@ -335,7 +335,7 @@ test("an affiliate link fills in the affiliate's code at checkout", async ({ bro
   await owner.goto(`${ADMIN}/dashboard/products/shop/programs`);
   await owner.getByRole("button", { name: "Edit" }).first().click();
   const sheet = owner.getByRole("dialog");
-  await sheet.getByText("Apply through affiliate links").click();
+  await sheet.getByText("Apply automatically").click();
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(owner.getByRole("dialog")).toHaveCount(0);
 
@@ -617,7 +617,7 @@ test("a Polar promo code earns for its affiliate with no click", async ({ browse
 test("a Polar checkout link fills in the affiliate's code", async ({ browser, request }) => {
   await owner.goto(`${ADMIN}/dashboard/products/polar-shop/programs`);
   await owner.getByRole("button", { name: "Edit" }).first().click();
-  await owner.getByRole("dialog").getByText("Apply through affiliate links").click();
+  await owner.getByRole("dialog").getByText("Apply automatically").click();
   await owner.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(owner.getByRole("dialog")).toHaveCount(0);
 

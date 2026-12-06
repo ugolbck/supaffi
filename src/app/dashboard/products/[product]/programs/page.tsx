@@ -89,7 +89,6 @@ export default async function ProgramsPage({
           coupons,
           value: p?.discountRef ?? null,
           linkDiscount: p?.linkDiscount ?? false,
-          provider: merchant.paymentProvider,
           replaceKeyHref: `/dashboard/products/${merchant.slug}/settings?replace=payment-key`,
           // Polar has no first-purchase rule; each code is limited to one use per customer.
           rule: merchant.paymentProvider === "POLAR" ? "Once per customer." : "New customers only.",

@@ -27,7 +27,7 @@ export function PromoCodeBox({ offer }: { offer: NonNullable<PromoCodeOffer> }) 
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-4">
         <span className="text-[13px] font-medium text-neutral-700">
-          {offer.throughLinks ? <Term tip="Visitors from your link get this code filled in at checkout.">Your code</Term> : "Your code"}
+          {offer.throughLinks ? <Term tip="People who come from your link get the discount without typing the code.">Your code</Term> : "Your code"}
         </span>
         {offer.discountLabel && (
           <span className="truncate text-[13px] text-muted-foreground tabular-nums">{offer.discountLabel}</span>

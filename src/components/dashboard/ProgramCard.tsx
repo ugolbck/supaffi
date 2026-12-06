@@ -75,7 +75,7 @@ export function ProgramCard({
           {discount && throughLinks && (
             <span className="flex shrink-0 items-center gap-2">
               <Link2 className="size-4" />
-              Links
+              Automatic
             </span>
           )}
         </span>

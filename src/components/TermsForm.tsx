@@ -43,7 +43,6 @@ export type DiscountField = {
   rule: string;
   /** Whether affiliate links apply the discount. */
   linkDiscount: boolean;
-  provider: "STRIPE" | "POLAR";
 };
 
 /**
@@ -227,7 +226,7 @@ export function TermsForm({
  * but no longer listed (expired, used up) stays selectable under its id, so
  * opening the form and saving it does not quietly take the discount away.
  */
-function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount, provider }: DiscountField) {
+function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount }: DiscountField) {
   const [picked, setPicked] = useState(value ?? NO_DISCOUNT);
   const label = <Term tip={`What a customer gets with an affiliate's promo code or link. ${rule}`}>Customer discount</Term>;
 
@@ -268,16 +267,10 @@ function Discount({ coupons, value, replaceKeyHref, rule, linkDiscount, provider
         {picked !== NO_DISCOUNT && (
           <label className="flex cursor-pointer items-center gap-2.5 text-sm">
             <Checkbox name="linkDiscount" defaultChecked={linkDiscount} className="cursor-pointer" />
-            <Term tip={LINK_TIPS[provider]}>Apply through affiliate links</Term>
+            <Term tip="Customers who come from an affiliate's link get the discount without typing a code.">Apply automatically</Term>
           </label>
         )}
       </div>
     </Field>
   );
 }
-
-const LINK_TIPS: Record<DiscountField["provider"], string> = {
-  STRIPE:
-    "Fills in the affiliate's code on your Payment Links. Each Payment Link needs promotion codes turned on in Stripe. Buy buttons and pricing tables cannot take a code.",
-  POLAR: "Fills in the affiliate's code on your Polar checkout links.",
-};
