@@ -22,7 +22,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     reports with attributed revenue, and top and quiet affiliates.
   - With Read & write, it can also create and edit programs, invite people,
     move affiliates between programs, set their rate, add links and promo
-    codes, and approve, void or confirm flagged commissions.
+    codes, and approve or cancel commissions to review, or confirm a self
+    referral.
   - It cannot mark payouts paid, approve affiliates or see payout account
     details.
 - Program invites. Invite someone to a program from the Affiliates page, an
@@ -41,12 +42,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The dashboard opens on your first live product. The All products page is
   gone. The product menu lists every product.
-- Clearer wording:
+- Plain wording and a clear next step on every owner and affiliate screen.
+  - One set of words everywhere: commissions are Pending, Payable, Paid or
+    Cancelled, and the ones waiting on you are "To review".
+  - Tooltips are one sentence, and error messages say what to do.
   - Program cards say "Time to buy", "Paid after" and "Customers get 20% off
     for 3 months", and the discount is no longer cut off.
-  - The invited signup page says who invited you, and its terms match the
-    program.
+- Fewer dead ends:
+  - Onboarding no longer loops for a product with every step saved but not
+    finished.
+  - Connecting Stripe from Settings also creates the webhook.
+  - Settings shows the subdomain record until it works, with "Check now".
+  - Owners can ask an affiliate for missing payout details from Payouts.
+  - Affiliates see where money waits until they add payout details.
+  - Expired links say so at once, with a way to get a new one.
   - An invite to an email that already has an account opens the login page.
+  - Paying happens on Payouts. A payable commission links to it.
   - Sidebar badges only count what needs you.
 - The upgrade adds tables for MCP server keys and a link discount setting on
   programs. Going back to an earlier version afterwards is not supported.
