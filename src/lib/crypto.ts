@@ -1,4 +1,4 @@
-import { randomBytes, createCipheriv, createDecipheriv } from "crypto";
+import { randomBytes, createCipheriv, createDecipheriv, createHmac, hkdfSync } from "crypto";
 
 // AES-256-GCM, keyed by MASTER_ENCRYPTION_KEY (ADR 0003). Used for every
 // Merchant-supplied credential stored in the database: Stripe secret key,
@@ -45,4 +45,16 @@ export function decrypt(ciphertext: string): string {
     decipher.final(),
   ]);
   return decrypted.toString("utf8");
+}
+
+/**
+ * HMAC-SHA256 of a value under a key derived from the master key for one
+ * `purpose`, hex. For looking up a high-entropy secret by its hash: a leaked
+ * table of these is useless without the master key, which lives outside the
+ * database. A slow password hash would add nothing for a random secret and
+ * would cost every request.
+ */
+export function keyedHash(purpose: string, value: string): string {
+  const key = Buffer.from(hkdfSync("sha256", getKey(), Buffer.alloc(0), `supaffi ${purpose}`, 32));
+  return createHmac("sha256", key).update(value).digest("hex");
 }

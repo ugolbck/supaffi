@@ -2,7 +2,7 @@ import NextAuth, { type NextAuthRequest } from "next-auth";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { authConfig } from "@/lib/auth.config";
 import { isMerchantDomain } from "@/lib/merchantDomain";
-import { proxyReadsSession, resolveLoginRedirect, resolveProductDomainRoute } from "@/lib/middlewareLogic";
+import { proxyReadsSession, resolveLoginRedirect, resolveProductDomainRoute, withReturnTo } from "@/lib/middlewareLogic";
 
 // Uses the edge-safe authConfig directly (not the full config exported from
 // @/lib/auth) so this proxy never pulls either Credentials provider —
@@ -35,7 +35,8 @@ const withSession = auth(async (req: NextAuthRequest, _event: NextFetchEvent) =>
 
   const redirectPath = resolveLoginRedirect(req.nextUrl.pathname, role);
   if (redirectPath) {
-    return NextResponse.redirect(new URL(redirectPath, req.nextUrl.origin));
+    const target = withReturnTo(redirectPath, req.nextUrl.pathname, req.nextUrl.search);
+    return NextResponse.redirect(new URL(target, req.nextUrl.origin));
   }
 
   return NextResponse.next();

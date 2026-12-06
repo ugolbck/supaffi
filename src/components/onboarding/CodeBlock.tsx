@@ -28,7 +28,7 @@ export function CodeBlock({
   const [copiedPrompt, copyPrompt] = useCopy();
 
   return (
-    <div className="overflow-hidden rounded-(--radius) border border-neutral-300 bg-white">
+    <div className="min-w-0 overflow-hidden rounded-(--radius) border border-neutral-300 bg-white">
       <div className="flex min-h-11 items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-100 py-1.5 pr-2 pl-4">
         <span className="truncate text-[13px] font-medium text-neutral-700">{title}</span>
         <div className="flex shrink-0 items-center gap-1.5">

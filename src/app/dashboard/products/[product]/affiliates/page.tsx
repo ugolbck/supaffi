@@ -25,6 +25,7 @@ import { Page, PageTitle, Section } from "@/components/dashboard/Page";
 import { AffiliateFilters } from "./AffiliateFilters";
 import { AffiliateTable, type AffiliateRowView } from "./AffiliateTable";
 import { AffiliateSheet, type SheetAffiliate } from "./AffiliateSheet";
+import { InviteButton } from "./InviteButton";
 
 /**
  * Everyone promoting this product, and what they have brought in.
@@ -43,7 +44,7 @@ export default async function AffiliatesPage({
   searchParams,
 }: {
   params: Promise<{ product: string }>;
-  searchParams: Promise<{ program?: string; q?: string; page?: string; affiliate?: string }>;
+  searchParams: Promise<{ program?: string; q?: string; page?: string; affiliate?: string; invite?: string }>;
 }) {
   const { product } = await params;
   const query = await searchParams;
@@ -55,7 +56,7 @@ export default async function AffiliatesPage({
   const page = Math.max(1, Math.floor(Number(query.page)) || 1);
 
   const programs = await listProgramsForMerchant(ownerId, merchant.id);
-  // The program the copy buttons link to: the first one still open to signup.
+  // The program the empty state's copy button links to: the first one still open to signup.
   const firstProgram = programs.find((p) => p.signupOpen) ?? null;
 
   // The URL carries a program slug like every other route here, so the filter
@@ -200,13 +201,28 @@ export default async function AffiliatesPage({
     </Button>
   );
 
-  // The header's copy sits in the filter toolbar, so it takes the toolbar's
+  // The header's button sits in the filter toolbar, so it takes the toolbar's
   // control height rather than the empty state's smaller one.
   const toolbarNewProgramButton = (
     <Button className="cursor-pointer" render={<Link href={`${base}/programs?new=1`} />}>
       New program
     </Button>
   );
+
+  // Where Invite sits: a program to invite to, and a subdomain the link can
+  // point at. Without the subdomain, the way to set it instead.
+  const inviteControl = (size?: "sm", defaultOpen = false) =>
+    merchant.domain ? (
+      <InviteButton
+        product={{ id: merchant.id, slug: merchant.slug }}
+        programs={programs.map((p) => ({ id: p.id, name: p.name }))}
+        defaultProgramId={filterProgram?.id ?? null}
+        defaultOpen={defaultOpen}
+        size={size}
+      />
+    ) : (
+      <SetDomainFirst slug={merchant.slug} />
+    );
 
   const programCount = programs.length === 1 ? "1 program" : `${programs.length} programs`;
 
@@ -227,13 +243,7 @@ export default async function AffiliatesPage({
               query={filters.query ?? ""}
               anyFilterActive={anyFilterActive}
             />
-            {signupLink ? (
-              <CopyLinkButton link={signupLink} label="Copy link" />
-            ) : firstProgram ? (
-              <SetDomainFirst slug={merchant.slug} />
-            ) : (
-              toolbarNewProgramButton
-            )}
+            {programs.length > 0 ? inviteControl(undefined, query.invite === "1") : toolbarNewProgramButton}
           </>
         }
       />
@@ -246,12 +256,14 @@ export default async function AffiliatesPage({
           selectedId={selected?.id ?? null}
           filtered={anyFilterActive}
           emptyAction={
-            signupLink ? (
+            programs.length === 0 ? (
+              newProgramButton
+            ) : signupLink ? (
               <CopyLinkButton size="sm" link={signupLink} label="Copy link" />
             ) : firstProgram ? (
               <SetDomainFirst slug={merchant.slug} />
             ) : (
-              newProgramButton
+              inviteControl("sm")
             )
           }
         />

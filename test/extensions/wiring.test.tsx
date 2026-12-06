@@ -124,8 +124,6 @@ describe("dashboard.banner, instance.showInfo and instance.feedbackUrl in the sh
     vi.doMock("@/lib/merchant", () => ({
       listMerchantsForOwner: async () => [{ id: "m1", slug: "acme", name: "Acme", domain: "a.acme.com", onboardingCompletedAt: null }],
     }));
-    vi.doMock("@/lib/affiliate", () => ({ countAffiliatesForMerchant: async () => 0 }));
-    vi.doMock("@/lib/program", () => ({ listProgramsForMerchant: async () => [] }));
     vi.doMock("@/lib/commission", () => ({ getCommissionTotals: async () => [] }));
     vi.doMock("@/lib/tracking", () => ({ getTrackingStatus: async () => null }));
     vi.doMock("@/lib/analytics", () => ({ countPayouts: async () => 0 }));
@@ -179,10 +177,10 @@ describe("dashboard.banner, instance.showInfo and instance.feedbackUrl in the sh
 describe("owners.canUse in the dashboard shell", () => {
   it("renders a refused Owner the shell with no products, counts or banner", async () => {
     const listMerchantsForOwner = vi.fn(async () => [{ id: "m1", slug: "acme", name: "Acme", domain: "a.acme.com" }]);
-    const countAffiliatesForMerchant = vi.fn(async () => 0);
+    const getCommissionTotals = vi.fn(async () => []);
     const banner = vi.fn(async () => <p>Installed banner</p>);
     vi.doMock("@/lib/merchant", () => ({ listMerchantsForOwner }));
-    vi.doMock("@/lib/affiliate", () => ({ countAffiliatesForMerchant }));
+    vi.doMock("@/lib/commission", () => ({ getCommissionTotals }));
     vi.doMock("@/components/ui/sidebar", () => ({
       SidebarProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
       SidebarInset: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
@@ -201,7 +199,7 @@ describe("owners.canUse in the dashboard shell", () => {
     expect(html).toContain("<p>page</p>");
     expect(html).not.toContain("Installed banner");
     expect(listMerchantsForOwner).not.toHaveBeenCalled();
-    expect(countAffiliatesForMerchant).not.toHaveBeenCalled();
+    expect(getCommissionTotals).not.toHaveBeenCalled();
     expect(banner).not.toHaveBeenCalled();
   });
 });
@@ -358,8 +356,8 @@ describe("owners.canUse", () => {
     install({ owners: { canUse: async () => false } });
     for (const write of Object.values(writes)) expect(await outcome(write)).toBe("notFound");
     const { listMerchantsForOwner } = await import("@/lib/merchant");
-    const { default: Products } = await import("@/app/dashboard/page");
-    expect(await outcome(Products)).toBe("notFound");
+    const { default: Home } = await import("@/app/dashboard/page");
+    expect(await outcome(Home)).toBe("notFound");
     expect(listMerchantsForOwner).not.toHaveBeenCalled();
     expect(createMerchant).not.toHaveBeenCalled();
     expect(markPayoutsPaid).not.toHaveBeenCalled();
@@ -396,5 +394,50 @@ describe("owners.canUse", () => {
     expect(await outcome(writes.payout)).toBe("redirect:/login");
     expect(canUse).not.toHaveBeenCalled();
     expect(markPayoutsPaid).not.toHaveBeenCalled();
+  });
+});
+
+describe("owners.canUse for AI assistants", () => {
+  const principal = { keyId: "k1", ownerId: "owner-1", canWrite: true };
+
+  beforeEach(() => {
+    // Mocked by the blocks above; the endpoint imports the real ones.
+    for (const name of ["@/lib/affiliate", "@/lib/analytics", "@/lib/commission", "@/lib/db", "@/lib/merchant", "@/lib/owner", "@/lib/program", "@/lib/tracking", "@/lib/oauth"]) {
+      vi.doUnmock(name);
+    }
+    vi.doMock("@/lib/merchantDomain", () => ({ isMerchantDomain: async () => false }));
+    vi.doMock("@/lib/apiKey", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@/lib/apiKey")>()),
+      authenticateApiKey: async () => principal,
+    }));
+  });
+
+  function mcpRequest() {
+    return new Request("https://admin.example.com/api/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: "Bearer spf_installed" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+    });
+  }
+
+  it("is asked for the key's Owner on the MCP endpoint, which refuses a refused Owner", async () => {
+    const canUse = vi.fn(async () => false);
+    install({ owners: { canUse } });
+    const { POST } = await import("@/app/api/mcp/route");
+    expect((await POST(mcpRequest())).status).toBe(403);
+    expect(canUse).toHaveBeenCalledWith("owner-1");
+  });
+
+  it("is asked before a signed in assistant gets a key", async () => {
+    const canUse = vi.fn(async () => false);
+    const exchangeCode = vi.fn(async (_form: unknown, ask: (ownerId: string) => Promise<boolean>) =>
+      (await ask("owner-1")) ? { accessToken: "spf_x", scope: "read" } : { error: "access_denied", description: "no" }
+    );
+    vi.doMock("@/lib/oauth", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/oauth")>()), exchangeCode }));
+    install({ owners: { canUse } });
+    const { POST } = await import("@/app/api/oauth/token/route");
+    const res = await POST(new Request("https://admin.example.com/api/oauth/token", { method: "POST", body: "grant_type=authorization_code" }));
+    expect(res.status).toBe(400);
+    expect(canUse).toHaveBeenCalledWith("owner-1");
   });
 });
