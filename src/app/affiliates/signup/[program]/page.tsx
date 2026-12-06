@@ -1,29 +1,53 @@
 import { notFound } from "next/navigation";
 import { merchantOnHost } from "@/app/affiliates/merchantOnHost";
 import { requestHost } from "@/lib/requestHost";
-import { getClosedProgramName, getProgramForSignup } from "@/lib/program";
+import { getClosedProgramName, getDefaultProgramSlug, getProgramForSignup } from "@/lib/program";
+import { readProgramInvite } from "@/lib/programInvite";
+import { getAffiliateByEmail } from "@/lib/affiliate";
+import { productHasEmail } from "@/lib/mail";
 import { CenteredShell } from "@/components/CenteredShell";
+import { LoginForm } from "@/app/affiliates/login/LoginForm";
 import { InviteOnly } from "./InviteOnly";
 import { createAffiliateSignup } from "./createAffiliateSignup";
 import { SignupScreen } from "./SignupScreen";
 
 export default async function AffiliateSignupPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ program: string }>;
+  searchParams?: Promise<{ invite?: string | string[] }>;
 }) {
   const { program: programSlug } = await params;
   const host = await requestHost();
   const merchant = await merchantOnHost(host);
   if (!merchant) notFound();
 
-  const program = await getProgramForSignup(merchant.id, programSlug);
+  // An invite from the Owner opens the program even while its signup is
+  // closed, for the email it was sent to.
+  const token = (await searchParams)?.invite;
+  const invite = typeof token === "string" ? await readProgramInvite(token, merchant.id, programSlug) : null;
+  const canReset = await productHasEmail(merchant.id);
+  // Someone who already signed up with the invited email has an account to
+  // log in to, not a second one to make.
+  if (invite && (await getAffiliateByEmail(merchant.id, invite.email))) {
+    return (
+      <CenteredShell>
+        <LoginForm merchantName={merchant.name} canJoin={false} canReset={canReset} />
+      </CenteredShell>
+    );
+  }
+  const program = await getProgramForSignup(merchant.id, programSlug, { invited: invite !== null });
   if (!program) {
     const closed = await getClosedProgramName(merchant.id, programSlug);
     if (!closed) notFound();
     return (
       <CenteredShell>
-        <InviteOnly merchantName={merchant.name} programName={closed} />
+        <InviteOnly
+          merchantName={merchant.name}
+          expired={typeof token === "string"}
+          openProgramSlug={await getDefaultProgramSlug(merchant.id)}
+        />
       </CenteredShell>
     );
   }
@@ -46,6 +70,8 @@ export default async function AffiliateSignupPage({
         }}
         linkHost={linkHost}
         action={action}
+        invite={invite && typeof token === "string" ? { token, email: invite.email } : null}
+        canReset={canReset}
       />
     </main>
   );

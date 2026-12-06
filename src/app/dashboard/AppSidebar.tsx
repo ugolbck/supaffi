@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bot,
   Building2,
   Code2,
-  LayoutGrid,
   MessageSquare,
   Percent,
   Receipt,
@@ -42,9 +42,8 @@ const NAV_ROW =
 
 type Merchant = { id: string; slug: string; name: string; domain: string };
 
+// A badge means something needs the Owner, so only those are counted.
 export type Counts = {
-  affiliates: number;
-  programs: number;
   /** Commissions held for review: the only ledger rows that need a decision. */
   flagged: number;
   /** Payouts ready: one per affiliate and currency. */
@@ -95,13 +94,13 @@ export function AppSidebar({
             href: `${base}/affiliates`,
             icon: Users,
             label: "Affiliates",
-            badge: activeCounts.affiliates || null,
+            badge: null,
           },
           {
             href: `${base}/programs`,
             icon: Percent,
             label: "Programs",
-            badge: activeCounts.programs || null,
+            badge: null,
           },
           {
             href: `${base}/commissions`,
@@ -188,20 +187,18 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter className="gap-1 p-3">
-        {merchants.length > 1 && (
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                isActive={pathname === "/dashboard"}
-                className={NAV_ROW}
-                render={<Link href="/dashboard" />}
-              >
-                <LayoutGrid className="size-4" />
-                <span>All products</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        )}
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={pathname.startsWith("/dashboard/mcp")}
+              className={NAV_ROW}
+              render={<Link href="/dashboard/mcp" />}
+            >
+              <Bot className="size-4" />
+              <span>MCP server</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
         {/* Quieter than the rows above: always there, never competing with them. */}
         {feedbackUrl && (
           <a

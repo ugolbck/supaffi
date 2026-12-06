@@ -221,10 +221,12 @@ export type ProgramForSignup = {
 
 export async function getProgramForSignup(
   merchantId: string,
-  programSlug: string
+  programSlug: string,
+  /** Opens a closed program too, for someone the Owner invited to it. */
+  options: { invited?: boolean } = {}
 ): Promise<ProgramForSignup | null> {
   const program = await db.program.findFirst({
-    where: { slug: programSlug, merchantId, signupOpen: true },
+    where: { slug: programSlug, merchantId, ...(options.invited ? {} : { signupOpen: true }) },
     select: {
       id: true,
       name: true,

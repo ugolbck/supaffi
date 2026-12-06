@@ -646,3 +646,118 @@ export async function referralCounts(
   ]);
   return { total, active };
 }
+
+/**
+ * One of this product's affiliates, for a caller that names it by id. Null
+ * for an id from another product or another Owner's.
+ */
+export async function findOwnedAffiliate(
+  ownerId: string,
+  merchantId: string,
+  affiliateId: string
+): Promise<{
+  id: string;
+  name: string | null;
+  email: string;
+  programId: string;
+  customCommissionRate: string | null;
+  hasPassword: boolean;
+  payoutDetails: string | null;
+  createdAt: Date;
+} | null> {
+  const affiliate = await db.affiliate.findFirst({
+    where: { id: affiliateId, merchantId, merchant: { ownerId } },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      programId: true,
+      customCommissionRate: true,
+      passwordHash: true,
+      payoutDetails: true,
+      createdAt: true,
+    },
+  });
+  if (!affiliate) return null;
+  const { passwordHash, customCommissionRate, ...rest } = affiliate;
+  return {
+    ...rest,
+    customCommissionRate: customCommissionRate?.toString() ?? null,
+    hasPassword: passwordHash !== null,
+  };
+}
+
+export type QuietAffiliateRow = {
+  id: string;
+  name: string | null;
+  email: string;
+  programName: string;
+  joinedAt: Date;
+  /** Last visitor click on any of their links, ever. */
+  lastClickAt: Date | null;
+  /** Last commission of any status, ever. */
+  lastSaleAt: Date | null;
+  /** Sales, as the affiliate list counts them, over all time. */
+  sales: number;
+};
+
+/**
+ * Affiliates who joined before the last `days` days and brought no click and
+ * no sale in them. Those who sold before come first: they are the ones worth
+ * a nudge.
+ */
+export async function listQuietAffiliates(
+  ownerId: string,
+  merchantId: string,
+  days: number,
+  { page, pageSize }: { page: number; pageSize: number }
+): Promise<{ rows: QuietAffiliateRow[]; total: number }> {
+  await assertOwnsMerchant(ownerId, merchantId);
+  const since = new Date(Date.now() - days * 86_400_000);
+  const where = {
+    merchantId,
+    merchant: { ownerId },
+    createdAt: { lt: since },
+    clicks: { none: { ...VISITOR_CLICK, createdAt: { gte: since } } },
+    commissions: { none: { createdAt: { gte: since } } },
+  } satisfies Prisma.AffiliateWhereInput;
+
+  const [total, affiliates] = await Promise.all([
+    db.affiliate.count({ where }),
+    db.affiliate.findMany({
+      where,
+      select: { id: true, name: true, email: true, createdAt: true, program: { select: { name: true } } },
+      orderBy: [{ commissions: { _count: "desc" } }, { createdAt: "asc" }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+  if (affiliates.length === 0) return { total, rows: [] };
+
+  const ids = affiliates.map((a) => a.id);
+  const [lastClicks, lastSales, sales] = await Promise.all([
+    db.click.groupBy({ by: ["affiliateId"], where: { affiliateId: { in: ids }, ...VISITOR_CLICK }, _max: { createdAt: true } }),
+    db.commission.groupBy({ by: ["affiliateId"], where: { affiliateId: { in: ids } }, _max: { createdAt: true } }),
+    db.commission.groupBy({
+      by: ["affiliateId"],
+      where: { affiliateId: { in: ids }, status: { not: "VOIDED" }, adjustsCommissionId: null, amount: { gt: 0 } },
+      _count: { _all: true },
+    }),
+  ]);
+  const clickAt = new Map(lastClicks.map((c) => [c.affiliateId, c._max.createdAt]));
+  const saleAt = new Map(lastSales.map((c) => [c.affiliateId, c._max.createdAt]));
+  const saleCount = new Map(sales.map((c) => [c.affiliateId, c._count._all]));
+  return {
+    total,
+    rows: affiliates.map((a) => ({
+      id: a.id,
+      name: a.name,
+      email: a.email,
+      programName: a.program.name,
+      joinedAt: a.createdAt,
+      lastClickAt: clickAt.get(a.id) ?? null,
+      lastSaleAt: saleAt.get(a.id) ?? null,
+      sales: saleCount.get(a.id) ?? 0,
+    })),
+  };
+}

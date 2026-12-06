@@ -1,4 +1,4 @@
-import { SignupForm, type SignupFormAction } from "./SignupForm";
+import { SignupForm, type SignupFormAction, type SignupInvite } from "./SignupForm";
 
 /**
  * The whole public signup screen, minus the data.
@@ -32,10 +32,14 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-/** How long commissions keep coming from a customer, in plain words. */
-export function durationTerm(terms: SignupTerms): { value: string; hint: string } {
+/**
+ * What the rate is a share of, and how long commissions keep coming from a
+ * customer, in plain words. The rate's hint carries the whole deal, so the
+ * duration's hint adds what it leaves out rather than saying it again.
+ */
+export function durationTerm(terms: SignupTerms): { rateHint: string; value: string; hint: string } {
   if (terms.durationType === "FOREVER") {
-    return { value: "Every payment", hint: "as long as the customer pays" };
+    return { rateHint: "of every payment", value: "Every payment", hint: "as long as the customer pays" };
   }
   if (terms.durationType === "FIXED_MONTHS") {
     // `durationMonths` is only ever null when durationType isn't
@@ -43,11 +47,12 @@ export function durationTerm(terms: SignupTerms): { value: string; hint: string 
     // expected. Either way, a FIXED_MONTHS program must never fall through
     // to the one-time wording below, which reads as a weaker plan than it is.
     if (terms.durationMonths) {
-      return { value: plural(terms.durationMonths, "month"), hint: "of everything the customer pays" };
+      const months = plural(terms.durationMonths, "month");
+      return { rateHint: `of every payment for ${months}`, value: months, hint: "from the customer's first payment" };
     }
-    return { value: "For a set period", hint: "of everything the customer pays" };
+    return { rateHint: "of every payment for a set period", value: "For a set period", hint: "from the customer's first payment" };
   }
-  return { value: "First payment", hint: "one commission per customer" };
+  return { rateHint: "of the first payment", value: "First payment", hint: "one commission per customer" };
 }
 
 function Tile({ label, value, hint }: { label: string; value: string; hint: string }) {
@@ -67,12 +72,18 @@ export function SignupScreen({
   terms,
   linkHost,
   action,
+  invite = null,
+  canReset = false,
 }: {
   merchantName: string;
   terms: SignupTerms;
   /** Host the affiliate's link points at, e.g. "mokkit.co". No scheme, no trailing slash. */
   linkHost: string;
   action: SignupFormAction;
+  /** The Owner's invite this signup came from: the email is theirs and fixed. */
+  invite?: SignupInvite | null;
+  /** The product has email on, so a forgotten password can be reset. */
+  canReset?: boolean;
 }) {
   const duration = durationTerm(terms);
 
@@ -81,16 +92,16 @@ export function SignupScreen({
       <div className="flex flex-col gap-7">
         <div className="flex flex-col gap-3">
           <p className="text-xs font-medium tracking-[0.06em] text-muted-foreground uppercase">
-            {merchantName} affiliate program
+            {invite ? `${merchantName} invited you` : `${merchantName} affiliate program`}
           </p>
           <h1 className="text-[32px] leading-[1.1] font-medium tracking-[-0.025em] text-balance sm:text-[38px]">
-            Earn from every sale you send to {merchantName}
+            Earn from the customers you send to {merchantName}
           </h1>
         </div>
 
         <div className="flex flex-col divide-y divide-neutral-200 overflow-hidden rounded-(--radius) border border-neutral-300 bg-white sm:max-w-[440px]">
           <div className="grid grid-cols-1 divide-y divide-neutral-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-            <Tile label="You earn" value={formatRate(terms.rate)} hint="of every sale" />
+            <Tile label="You earn" value={formatRate(terms.rate)} hint={duration.rateHint} />
             <Tile label="Earn on" value={duration.value} hint={duration.hint} />
           </div>
           {/* A reason to join on its own: something to offer an audience. */}
@@ -98,7 +109,7 @@ export function SignupScreen({
         </div>
       </div>
 
-      <SignupForm action={action} linkHost={linkHost} />
+      <SignupForm action={action} linkHost={linkHost} invite={invite} canReset={canReset} />
     </div>
   );
 }

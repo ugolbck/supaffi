@@ -10,7 +10,7 @@ export function SetDomainFirst({ slug, className }: { slug: string; className?: 
   return (
     <span className={cn("text-sm text-muted-foreground", className)}>
       <Link href={`/dashboard/products/${slug}/settings`} className="cursor-pointer underline underline-offset-[3px] hover:text-foreground">
-        Set a domain first
+        Set the subdomain first
       </Link>
     </span>
   );

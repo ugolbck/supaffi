@@ -160,7 +160,7 @@ gh attestation verify oci://ghcr.io/ugolbck/supaffi:0.3.2 --repo ugolbck/supaffi
 The pre-update dump doesn't survive a dead disk. Keep, off the server:
 
 - the database, on a cron: `docker compose exec -T db pg_dump -U supaffi supaffi | gzip > supaffi.sql.gz`
-- `MASTER_ENCRYPTION_KEY` from `.env`, stored apart from the dump. It decrypts every Stripe key and Polar token, so one stolen backup holding both gives up everything.
+- `MASTER_ENCRYPTION_KEY` from `.env`, stored apart from the dump. It decrypts every Stripe key and Polar token, so one stolen backup holding both gives up everything. MCP server keys and pending invites also depend on it: with a different key they stop working and have to be made again.
 
 How to restore is in [Backups](https://supaffi.com/docs/self-hosting/backups). If something goes wrong, check [Troubleshooting](https://supaffi.com/docs/self-hosting/troubleshooting).
 
