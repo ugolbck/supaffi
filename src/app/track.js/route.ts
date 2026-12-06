@@ -3,24 +3,34 @@ import type { PaymentProvider } from "@prisma/client";
 import { db } from "@/lib/db";
 import { ext } from "@/extensions";
 import { servedDomain } from "@/lib/domainOwnership";
-import { REFERRAL_CLIENT_REFERENCE_PREFIX, REFERRAL_COOKIE, REFERRAL_QUERY_PARAM } from "@/lib/referral";
+import { DISCOUNT_COOKIE, REFERRAL_CLIENT_REFERENCE_PREFIX, REFERRAL_COOKIE, REFERRAL_QUERY_PARAM } from "@/lib/referral";
 import { originFor } from "@/lib/url";
 
 // The hosted checkout links each provider builds without the Merchant's code,
-// and the query parameter that carries a reference through to the sale.
+// the query parameter that carries a reference through to the sale, and the
+// one that fills in a promo code.
 // Stripe's Payment Links take client_reference_id. Polar's checkout links take
 // reference_id, which Polar copies into the checkout's metadata
 // (polar.sh/docs/features/checkout/links). Polar also serves them from its API
 // hosts, as /v1/checkout-links/<id>/redirect, which is the sandbox's only form.
-const CHECKOUT_LINKS: Record<PaymentProvider, { hosts: string[]; param: string; selector: string }> = {
+//
+// Payment Links take prefilled_promo_code, which "has no effect" unless the
+// link allows promotion codes, and an invalid one "is ignored"
+// (docs.stripe.com/payment-links/customize). Buy buttons and pricing tables
+// have no attribute for one (payment-links/buy-button), so their customers
+// type the code themselves. Polar's checkout links take discount_code,
+// "Prefill the discount code field" (polar.sh/docs/features/checkout/links).
+const CHECKOUT_LINKS: Record<PaymentProvider, { hosts: string[]; param: string; promoParam: string; selector: string }> = {
   STRIPE: {
     hosts: ["buy.stripe.com"],
     param: "client_reference_id",
+    promoParam: "prefilled_promo_code",
     selector: 'a[href*="buy.stripe.com"], stripe-buy-button, stripe-pricing-table',
   },
   POLAR: {
     hosts: ["buy.polar.sh", "api.polar.sh", "sandbox-api.polar.sh"],
     param: "reference_id",
+    promoParam: "discount_code",
     selector: 'a[href*="buy.polar.sh"], a[href*="polar.sh/v1/checkout-links/"]',
   },
 };
@@ -65,6 +75,7 @@ export async function GET(req: NextRequest) {
   }
 
   const trackUrl = JSON.stringify(`${originFor(merchant.domain)}/api/track?${REFERRAL_QUERY_PARAM}=`);
+  const discountUrl = JSON.stringify(`${originFor(merchant.domain)}/api/track/discount?token=`);
   const links = CHECKOUT_LINKS[merchant.paymentProvider];
 
   const script = `
@@ -91,6 +102,58 @@ export async function GET(req: NextRequest) {
   // reading back the older value.
   var seen = token;
 
+  // Lifetime and flags shared by both cookies. A generous fixed client-side
+  // lifetime, just so the browser doesn't drop the cookie too early. The
+  // Attribution Window itself is enforced server-side against
+  // Click.expiresAt when a purchase comes in, not by this cookie's own
+  // duration.
+  //
+  // SameSite=Lax, never None: these cookies are only ever read first-party,
+  // by the Merchant's own checkout code on their own domain. Secure is added
+  // only over HTTPS, because a Secure cookie on a plain-HTTP dev site is
+  // silently dropped and tracking would fail with no error.
+  function attrs(maxAge) {
+    return "; path=/; max-age=" + maxAge + "; SameSite=Lax" + (window.location.protocol === "https:" ? "; Secure" : "");
+  }
+
+  // The discount the affiliate's program applies through their link, as
+  // /api/track gave it with the token. Kept with that token and read back only
+  // for it, so a cookie left from an older affiliate's click can never put
+  // their code on a newer one's checkout. Checked before use, because anything
+  // on the page can write this cookie.
+  var DISCOUNT = ${JSON.stringify(`${DISCOUNT_COOKIE}=`)};
+  var LATER = {};
+  function valid(d) {
+    return !!d && typeof d.code === "string" && /^[A-Z0-9]{3,20}$/.test(d.code) &&
+      typeof d.ref === "string" && /^[A-Za-z0-9_-]{1,255}$/.test(d.ref);
+  }
+  function discountFor(d, t) {
+    return valid(d) ? { code: d.code, ref: d.ref, token: t } : null;
+  }
+  function readDiscount(t) {
+    if (!t) return null;
+    var held = document.cookie.split("; ").filter(function (c) {
+      return c.indexOf(DISCOUNT) === 0;
+    })[0];
+    if (!held) return null;
+    var d;
+    try { d = JSON.parse(decodeURIComponent(held.slice(DISCOUNT.length))); } catch (e) { return null; }
+    return d && d.token === t ? discountFor(d, t) : null;
+  }
+  // A discount kept from an earlier page goes on the links as it is: a stale
+  // code at checkout is ignored, or the customer clears it.
+  var discount = readDiscount(token);
+  function remember(d) {
+    document.cookie = DISCOUNT + (d ? encodeURIComponent(JSON.stringify(d)) + attrs(60 * 60 * 24 * 90) : attrs(0));
+  }
+
+  // What a checkout the Merchant builds in code passes on: the code's id at
+  // the provider, and its text.
+  function expose() {
+    window.supaffi = window.supaffi || {};
+    window.supaffi.discount = discount ? { code: discount.code, ref: discount.ref } : null;
+  }
+
   // Checkouts the provider builds without the Merchant's code (Stripe's
   // Payment Links, buy buttons and pricing tables, Polar's checkout links)
   // have no place for metadata, so they carry the token in the link's
@@ -99,6 +162,10 @@ export async function GET(req: NextRequest) {
   // Merchant's own and is never overwritten.
   var LINK_HOSTS = ${JSON.stringify(links.hosts)};
   var LINK_PARAM = ${JSON.stringify(links.param)};
+  // A promo code already on a link is the Merchant's own and is kept, unless
+  // this script put it there; then it follows the current discount.
+  var PROMO_PARAM = ${JSON.stringify(links.promoParam)};
+  var written = Object.create(null);
   function tag(el) {
     var name = el.tagName.toLowerCase();
     var ref = ${JSON.stringify(REFERRAL_CLIENT_REFERENCE_PREFIX)} + token;
@@ -108,10 +175,25 @@ export async function GET(req: NextRequest) {
     if (name === "a") {
       var url;
       try { url = new URL(el.href); } catch (e) { return; }
+      if (LINK_HOSTS.indexOf(url.hostname) < 0) return;
+      var changed = false;
       var cur = url.searchParams.get(LINK_PARAM);
-      if (LINK_HOSTS.indexOf(url.hostname) < 0 || taken(cur) || cur === ref) return;
-      url.searchParams.set(LINK_PARAM, ref);
-      el.href = url.href;
+      if (!taken(cur) && cur !== ref) {
+        url.searchParams.set(LINK_PARAM, ref);
+        changed = true;
+      }
+      var promo = url.searchParams.get(PROMO_PARAM);
+      var want = discount ? discount.code : null;
+      if ((!promo || written[promo]) && promo !== want) {
+        if (want) {
+          url.searchParams.set(PROMO_PARAM, want);
+          written[want] = true;
+        } else {
+          url.searchParams.delete(PROMO_PARAM);
+        }
+        changed = true;
+      }
+      if (changed) el.href = url.href;
     } else if (name === "stripe-buy-button" || name === "stripe-pricing-table") {
       var attr = el.getAttribute("client-reference-id");
       if (taken(attr) || attr === ref) return;
@@ -135,12 +217,38 @@ export async function GET(req: NextRequest) {
     seen = t;
     if (t === token) return;
     token = t;
+    discount = readDiscount(t);
+    expose();
     scan(document.documentElement);
+  }
+
+  // Asks the app for the code being made for an affiliate's first click, and
+  // puts it on the links. \`retries\` asks again a moment later while the app
+  // cannot tell yet.
+  function check(asked, retries) {
+    return fetch(${discountUrl} + encodeURIComponent(asked))
+      .then(function (res) {
+        if (res.status === 503 && retries > 0) {
+          setTimeout(function () { if (token === asked) check(asked, retries - 1); }, 2500);
+          return LATER;
+        }
+        return res.ok ? res.json() : null;
+      })
+      .catch(function () { return null; })
+      .then(function (data) {
+        // Asked again later, or a newer click in another tab took over.
+        if (data === LATER || !data || token !== asked) return;
+        discount = discountFor(data.discount, asked);
+        remember(discount);
+        expose();
+        scan(document.documentElement);
+      });
   }
 
   function run(t) {
     if (!t) return;
     token = t;
+    expose();
     scan(document.documentElement);
     // Elements added later (single-page apps, async embeds) get tagged too.
     if (window.MutationObserver) {
@@ -172,25 +280,20 @@ export async function GET(req: NextRequest) {
     .then(function (res) { return res.ok ? res.json() : null; })
     .catch(function () { return null; })
     .then(function (data) {
+      // No new click (throttled, a retired code, offline): the held one stands.
       if (!data || !data.referralToken) return run(token);
       window.supaffi = window.supaffi || {};
       window.supaffi.referralToken = data.referralToken;
-      // A generous fixed client-side lifetime, just so the browser doesn't
-      // drop the cookie too early. The Attribution Window itself is
-      // enforced server-side against Click.expiresAt when a purchase comes
-      // in, not by this cookie's own duration.
-      //
-      // SameSite=Lax, never None: this cookie is only ever read first-party,
-      // by the Merchant's own checkout code on their own domain. Secure is
-      // added only over HTTPS, because a Secure cookie on a plain-HTTP dev
-      // site is silently dropped and tracking would fail with no error.
-      document.cookie =
-        ${JSON.stringify(`${REFERRAL_COOKIE}=`)} + data.referralToken +
-        "; path=/; max-age=" + (60 * 60 * 24 * 90) +
-        "; SameSite=Lax" +
-        (window.location.protocol === "https:" ? "; Secure" : "");
+      document.cookie = ${JSON.stringify(`${REFERRAL_COOKIE}=`)} + data.referralToken + attrs(60 * 60 * 24 * 90);
       seen = readHeld();
+      // A click with no discount clears the last one, so an older
+      // affiliate's code does not ride along with this one's referral.
+      discount = discountFor(data.discount, data.referralToken);
+      remember(discount);
       run(data.referralToken);
+      // The affiliate's first code is being made: asked for once it has had
+      // time, and again if it is not there yet.
+      if (data.discountPending) setTimeout(function () { if (token === data.referralToken) check(data.referralToken, 2); }, 2500);
     });
 })();
 `.trim();

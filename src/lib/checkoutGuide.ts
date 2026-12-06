@@ -14,8 +14,8 @@ export type CheckoutGuide = {
   /** The checkouts the provider builds without the owner's code, which need nothing. */
   hosted: string;
   snippet: string;
-  /** The same two facts, for the assistant prompt. */
-  prompt: { provider: string; hosted: string };
+  /** The same two facts, for the assistant prompt, and how a discount is applied there. */
+  prompt: { provider: string; hosted: string; discount: string };
 };
 
 function snippet(call: string): string {
@@ -36,14 +36,18 @@ const GUIDES: Record<PaymentProvider, CheckoutGuide> = {
     then: "Then add this where your server creates the Stripe checkout session.",
     hosted: "Skip this if you only use Stripe Payment Links, buy buttons or pricing tables.",
     snippet: snippet("stripe.checkout.sessions.create"),
-    prompt: { provider: "Stripe Checkout", hosted: "Stripe Payment Links, buy buttons or pricing tables" },
+    prompt: {
+      provider: "Stripe Checkout",
+      hosted: "Stripe Payment Links, buy buttons or pricing tables",
+      discount: "discounts: [{ promotion_code: ref }]",
+    },
   },
   POLAR: {
     where: "Add this where your server creates the Polar checkout session.",
     then: "Then add this where your server creates the Polar checkout session.",
     hosted: "Skip this if you only use Polar checkout links.",
     snippet: snippet("polar.checkouts.create"),
-    prompt: { provider: "Polar checkout", hosted: "Polar checkout links" },
+    prompt: { provider: "Polar checkout", hosted: "Polar checkout links", discount: "discount_id: ref" },
   },
 };
 

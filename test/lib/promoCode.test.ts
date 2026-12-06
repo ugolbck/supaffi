@@ -25,7 +25,11 @@ import {
   issuePromoCode,
   listPromoCodes,
   listPromoCodesWithStats,
+  linkDiscountFor,
+  linkDiscountWithin,
+  linkDiscountNow,
   promoCodeOffer,
+  resetLinkCodeFailures,
   turnOffPromoCode,
   MAX_PROMO_CODES_PER_AFFILIATE,
 } from "@/lib/promoCode";
@@ -344,12 +348,12 @@ describe("promo codes", () => {
         discountLabel: "20% off for 3 months",
         disabledAt: null,
       });
-      expect(await promoCodeOffer(aliceId)).toEqual({ kind: "code", code: "ALICE20", discountLabel: "20% off for 3 months" });
+      expect(await promoCodeOffer(aliceId)).toEqual({ kind: "code", code: "ALICE20", discountLabel: "20% off for 3 months", throughLinks: false });
     });
 
     it("offers a claim, named after the affiliate's link, until there is a code", async () => {
       const offer = await promoCodeOffer(aliceId);
-      expect(offer).toEqual({ kind: "claim", suggested: expect.stringMatching(/^ALICE[A-Z0-9]+20$/), discountLabel: "20% off for 3 months" });
+      expect(offer).toEqual({ kind: "claim", suggested: expect.stringMatching(/^ALICE[A-Z0-9]+20$/), discountLabel: "20% off for 3 months", throughLinks: false, replacesOff: false });
     });
 
     it("offers nothing when the program has no discount", async () => {
@@ -409,7 +413,7 @@ describe("promo codes", () => {
       expect(await turnOffPromoCode(ownerId, merchantId, aliceId, code.id)).toEqual({ ok: true });
 
       expect(stripeStub.promotionCodes.update).toHaveBeenCalledWith("promo_ALICE20", { active: false });
-      expect(await promoCodeOffer(aliceId)).toMatchObject({ kind: "claim" });
+      expect(await promoCodeOffer(aliceId)).toMatchObject({ kind: "claim", replacesOff: true });
       expect(await claimPromoCode(aliceId, "ALICE21")).toEqual({ ok: true });
       // A new idempotency key: the first code counts.
       expect(stripeStub.promotionCodes.create).toHaveBeenLastCalledWith(expect.anything(), {
@@ -439,6 +443,202 @@ describe("promo codes", () => {
         reason: "unreachable",
       });
       expect((await db.affiliatePromoCode.findFirstOrThrow()).disabledAt).toBeNull();
+    });
+
+    describe("applied through links", () => {
+      const applyThroughLinks = () => db.program.update({ where: { id: programId }, data: { linkDiscount: true } });
+      const suggested = async () => {
+        const offer = await promoCodeOffer(aliceId);
+        if (offer?.kind !== "claim") throw new Error("expected a claim");
+        return offer.suggested;
+      };
+
+      beforeEach(async () => {
+        resetLinkCodeFailures();
+        await applyThroughLinks();
+      });
+
+      it("carries nothing when the program does not apply its discount through links", async () => {
+        await db.program.update({ where: { id: programId }, data: { linkDiscount: false } });
+
+        expect(await linkDiscountFor(aliceId)).toBeNull();
+        expect(stripeStub.promotionCodes.list).not.toHaveBeenCalled();
+      });
+
+      it("carries nothing when the program has no discount, even if it was set to apply one", async () => {
+        await db.program.update({ where: { id: programId }, data: { discountRef: null, discountLabel: null } });
+
+        expect(await linkDiscountFor(aliceId)).toBeNull();
+        expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
+      });
+
+      it("carries the affiliate's live code, without asking Stripe", async () => {
+        await claimPromoCode(aliceId, "ALICE20");
+        stripeStub.promotionCodes.list.mockClear();
+        stripeStub.promotionCodes.create.mockClear();
+
+        expect(await linkDiscountFor(aliceId)).toEqual({ code: "ALICE20", ref: "promo_ALICE20" });
+        expect(stripeStub.promotionCodes.list).not.toHaveBeenCalled();
+        expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
+      });
+
+      it("makes no new code once the Owner turned the affiliate's code off", async () => {
+        await claimPromoCode(aliceId, "ALICE20");
+        const code = await db.affiliatePromoCode.findFirstOrThrow();
+        expect(await turnOffPromoCode(ownerId, merchantId, aliceId, code.id)).toEqual({ ok: true });
+        stripeStub.promotionCodes.create.mockClear();
+
+        expect(await linkDiscountFor(aliceId)).toBeNull();
+        expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
+        expect(await db.affiliatePromoCode.count({ where: { affiliateId: aliceId } })).toBe(1);
+      });
+
+      it("says from the database alone whether a code is there, still to be made, or not to be had", async () => {
+        expect(await linkDiscountNow(aliceId)).toBe("pending");
+        expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
+        await claimPromoCode(aliceId, "ALICE20");
+        expect(await linkDiscountNow(aliceId)).toMatchObject({ code: "ALICE20" });
+        const code = await db.affiliatePromoCode.findFirstOrThrow();
+        await turnOffPromoCode(ownerId, merchantId, aliceId, code.id);
+        expect(await linkDiscountNow(aliceId)).toBeNull();
+      });
+
+      it("tells the affiliate their code goes on their links", async () => {
+        await claimPromoCode(aliceId, "ALICE20");
+        expect(await promoCodeOffer(aliceId)).toMatchObject({ throughLinks: true });
+      });
+
+      it("makes a code under the suggested name for an affiliate who has none", async () => {
+        const name = await suggested();
+
+        const discount = await linkDiscountFor(aliceId);
+
+        expect(discount).toEqual({ code: name, ref: `promo_${name}` });
+        expect(stripeStub.promotionCodes.create).toHaveBeenCalledTimes(1);
+        expect(await db.affiliatePromoCode.findFirstOrThrow()).toMatchObject({ affiliateId: aliceId, code: name, issued: true });
+        expect(await promoCodeOffer(aliceId)).toEqual({ kind: "code", code: name, discountLabel: "20% off for 3 months", throughLinks: true });
+      });
+
+      it("makes an issued code even when the affiliate has a linked one, which may be another deal", async () => {
+        const name = await suggested();
+        found({ id: "promo_deal", code: "ALICEVIP" });
+        await addPromoCode(ownerId, merchantId, aliceId, "ALICEVIP");
+
+        expect(await linkDiscountFor(aliceId)).toMatchObject({ code: name, ref: `promo_${name}` });
+      });
+
+      it("moves to the next name when Stripe already has the first", async () => {
+        const first = await suggested();
+        found({ id: "promo_someone", code: first });
+
+        const discount = await linkDiscountFor(aliceId);
+
+        expect(discount?.code).not.toBe(first);
+        expect(discount?.code).toMatch(/^ALICE/);
+        expect(stripeStub.promotionCodes.create).toHaveBeenCalledTimes(1);
+      });
+
+      it("makes one code when several visitors arrive at once", async () => {
+        const results = await Promise.all([linkDiscountFor(aliceId), linkDiscountFor(aliceId), linkDiscountFor(aliceId)]);
+
+        expect(new Set(results.map((r) => r?.code)).size).toBe(1);
+        expect(results[0]).not.toBeNull();
+        expect(stripeStub.promotionCodes.create).toHaveBeenCalledTimes(1);
+        expect(await db.affiliatePromoCode.count({ where: { affiliateId: aliceId } })).toBe(1);
+      });
+
+      it("keeps one row when two claims get the same code back from Stripe", async () => {
+        // Another process making the same claim stores it while this one waits
+        // on Stripe, whose idempotency key then hands back that same code.
+        stripeStub.promotionCodes.create.mockImplementationOnce(async (params: { code: string }) => {
+          await db.affiliatePromoCode.create({
+            data: { merchantId, affiliateId: aliceId, promoCodeRef: `promo_${params.code}`, code: params.code, issued: true },
+          });
+          return { id: `promo_${params.code}`, code: params.code };
+        });
+
+        expect(await claimPromoCode(aliceId, "ALICE20")).toEqual({ ok: true });
+        expect(await db.affiliatePromoCode.count()).toBe(1);
+      });
+
+      it("carries nothing when the code cannot be made, and does not ask Stripe again for a while", async () => {
+        const invalid = () => Object.assign(new Error("no"), { type: "StripeInvalidRequestError", statusCode: 400 });
+        stripeStub.promotionCodes.list.mockRejectedValue(invalid());
+        const now = Date.now();
+
+        expect(await linkDiscountFor(aliceId, now)).toBeNull();
+        const calls = stripeStub.promotionCodes.list.mock.calls.length;
+        expect(await linkDiscountFor(aliceId, now + 60_000)).toBeNull();
+        expect(stripeStub.promotionCodes.list.mock.calls.length).toBe(calls);
+
+        stripeStub.promotionCodes.list.mockReset();
+        stripeStub.promotionCodes.list.mockResolvedValue({ data: [] });
+        expect(await linkDiscountFor(aliceId, now + 11 * 60_000)).not.toBeNull();
+      });
+
+      it("stops after a few taken names, rather than calling Stripe for every one", async () => {
+        stripeStub.promotionCodes.list.mockImplementation(async (params: unknown) => {
+          const { code } = params as { code: string };
+          return { data: [{ id: `promo_other_${code}`, code }] };
+        });
+
+        expect(await linkDiscountFor(aliceId)).toBeNull();
+        expect(stripeStub.promotionCodes.list).toHaveBeenCalledTimes(3);
+        expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
+      });
+
+      it("adopts the affiliate's own code Stripe already has, rather than calling the name taken", async () => {
+        // A create whose row was never saved: Stripe holds the code, tagged with them.
+        const name = await suggested();
+        found({ id: "promo_lost", code: name, metadata: { supaffi_affiliate_id: aliceId } } as never);
+
+        expect(await linkDiscountFor(aliceId)).toMatchObject({ code: name, ref: "promo_lost" });
+        expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
+      });
+
+      it("stops when the name is taken by the affiliate's own code, made meanwhile elsewhere", async () => {
+        const name = await suggested();
+        stripeStub.promotionCodes.list.mockImplementationOnce(async () => {
+          await db.affiliatePromoCode.create({
+            data: { merchantId, affiliateId: aliceId, promoCodeRef: "promo_elsewhere", code: name, issued: true, discountLabel: "20% off for 3 months" },
+          });
+          return { data: [{ id: "promo_elsewhere", code: name, metadata: {} }] };
+        });
+
+        expect(await linkDiscountFor(aliceId)).toMatchObject({ code: name, ref: "promo_elsewhere" });
+        expect(stripeStub.promotionCodes.create).not.toHaveBeenCalled();
+        expect(await db.affiliatePromoCode.count({ where: { affiliateId: aliceId } })).toBe(1);
+      });
+
+      it("answers a waiting visitor without the code when Stripe is slow, and finishes it for the next", async () => {
+        let release: () => void = () => {};
+        stripeStub.promotionCodes.list.mockImplementationOnce(
+          () => new Promise((resolve) => (release = () => resolve({ data: [] })))
+        );
+
+        // Could not tell in time, which is not the same as no discount.
+        expect(await linkDiscountWithin(aliceId, 50)).toBeUndefined();
+        release();
+        await expect.poll(() => db.affiliatePromoCode.count({ where: { affiliateId: aliceId } })).toBe(1);
+        expect(await linkDiscountWithin(aliceId, 50)).not.toBeNull();
+      });
+
+      it("answers without the code when looking it up fails outright", async () => {
+        const spy = vi.spyOn(db.affiliate, "findUnique").mockRejectedValueOnce(new Error("database gone"));
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        expect(await linkDiscountWithin(aliceId)).toBeUndefined();
+        expect(log).toHaveBeenCalledWith(expect.stringContaining("database gone"));
+        spy.mockRestore();
+        log.mockRestore();
+      });
+
+      it("only makes a code for a program that has its discount", async () => {
+        await db.program.update({ where: { id: programId }, data: { discountRef: null } });
+
+        expect(await linkDiscountFor(bobId)).toBeNull();
+        expect(await db.affiliatePromoCode.count()).toBe(0);
+      });
     });
   });
 });

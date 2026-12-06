@@ -27,6 +27,15 @@ describe("checkoutPrompt", () => {
     expect(prompt).toContain("Payment Links, buy buttons or pricing tables, change nothing here");
   });
 
+  it("says how to apply an affiliate's discount, and to go on without it if refused", () => {
+    expect(checkoutPrompt({ guide: checkoutGuideFor("STRIPE") })).toContain("`discounts: [{ promotion_code: ref }]`");
+    expect(checkoutPrompt({ guide: checkoutGuideFor("POLAR") })).toContain("`discount_id: ref`");
+    expect(checkoutPrompt({ guide: checkoutGuideFor("POLAR") })).toContain("__supaffi_discount");
+    // Only the code that came with this visitor's referral, never one left from another affiliate.
+    expect(checkoutPrompt({ guide: checkoutGuideFor("POLAR") })).toContain("`token` equals the __supaffi_referral cookie");
+    expect(checkoutPrompt({ guide: checkoutGuideFor("STRIPE") })).toContain("create the session again without it");
+  });
+
   it("speaks Polar to a Polar product", () => {
     const prompt = checkoutPrompt({ guide: checkoutGuideFor("POLAR") });
     expect(prompt).toContain("polar.checkouts.create");

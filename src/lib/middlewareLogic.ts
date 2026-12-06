@@ -33,6 +33,23 @@ export function resolveLoginRedirect(pathname: string, role: SessionRole): strin
   return null;
 }
 
+// The approval page an AI assistant sends the Owner to. The one page a
+// logged out Owner is brought back to after logging in, since the assistant
+// cannot send them there again by itself.
+export const AUTHORIZE_PATH = "/dashboard/mcp/authorize";
+
+/** The login redirect, carrying the approval page to come back to. */
+export function withReturnTo(loginPath: string, pathname: string, search: string): string {
+  if (loginPath !== "/login" || pathname !== AUTHORIZE_PATH) return loginPath;
+  return `${loginPath}?next=${encodeURIComponent(`${pathname}${search}`)}`;
+}
+
+/** Where a login may send the Owner: the approval page only, never another site. */
+export function safeReturnTo(next: unknown): string | null {
+  if (typeof next !== "string" || next.length > 4000) return null;
+  return next.startsWith(`${AUTHORIZE_PATH}?`) && !/[\\\s]/.test(next) ? next : null;
+}
+
 // The Owner's pages, which belong on the dashboard address only. A product's
 // affiliate domain serves its affiliates, so these answer not found there:
 // otherwise an affiliate could land on the Owner's login under the product's

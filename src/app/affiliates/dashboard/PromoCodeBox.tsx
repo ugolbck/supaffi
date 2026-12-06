@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Term } from "@/components/Term";
 import { promoCodeInput } from "@/lib/promoCodeInput";
 import type { PromoCodeOffer } from "@/lib/promoCode";
 import { claimPromoCodeAction } from "./claimPromoCode";
@@ -25,9 +26,13 @@ export function PromoCodeBox({ offer }: { offer: NonNullable<PromoCodeOffer> }) 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-4">
-        <span className="text-[13px] font-medium text-neutral-700">Your code</span>
+        <span className="text-[13px] font-medium text-neutral-700">
+          {offer.kind === "claim" && offer.replacesOff ? "New code" : "Your code"}
+        </span>
         {offer.discountLabel && (
-          <span className="truncate text-[13px] text-muted-foreground tabular-nums">{offer.discountLabel}</span>
+          <span className="truncate text-[13px] text-muted-foreground tabular-nums">
+            {offer.throughLinks ? <Term tip="People from your link get this without typing a code.">{offer.discountLabel}</Term> : offer.discountLabel}
+          </span>
         )}
       </div>
       {offer.kind === "code" ? (

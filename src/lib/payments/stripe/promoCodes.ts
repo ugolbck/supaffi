@@ -156,6 +156,11 @@ export const stripePromoCodes: PromoCodeAdapter = {
       return { ok: false, error: "Your Stripe key can't create promo codes.", keyLacksPermission: true };
     }
     if (existing.kind === "unreachable") return UNREACHABLE;
+    // This affiliate's own code, made by a create whose row was never saved
+    // (or by a claim made at the same moment elsewhere): adopted, not refused.
+    if (existing.kind === "one" && existing.code.metadata?.supaffi_affiliate_id === affiliateId) {
+      return { ok: true, ref: existing.code.id, code: existing.code.code };
+    }
     if (existing.kind !== "none") return { ok: false, error: "That code is taken", reason: "taken" };
 
     try {

@@ -55,6 +55,7 @@ import { createAffiliateSignup } from "@/app/affiliates/signup/[program]/createA
 import { resetAffiliateSignupThrottle } from "@/lib/affiliateSignupThrottle";
 import { verifyPassword } from "@/lib/password";
 import { affiliateSessionIsCurrent } from "@/lib/affiliateSession";
+import { inviteToProgram } from "@/lib/programInvite";
 
 let hasDatabase = false;
 if (process.env.DATABASE_URL) {
@@ -95,6 +96,7 @@ function formDataWithChosenCode(name: string, email: string, code: string): Form
 
 describe.skipIf(!hasDatabase)("createAffiliateSignup", () => {
   let merchantId: string;
+  let ownerId: string;
   let programSlug: string;
 
   beforeEach(async () => {
@@ -112,6 +114,7 @@ describe.skipIf(!hasDatabase)("createAffiliateSignup", () => {
     const owner = await db.owner.create({
       data: { email: "signup-action-owner@example.com", passwordHash: "x" },
     });
+    ownerId = owner.id;
     const merchant = await db.merchant.create({
       data: {
         slug: crypto.randomUUID(),
@@ -210,7 +213,7 @@ describe.skipIf(!hasDatabase)("createAffiliateSignup", () => {
       formDataFor("Sarah Again", "sarah@example.com", "someone elses password")
     );
 
-    expect(repeat.error).toBe("You already have an account here. Log in instead.");
+    expect(repeat).toEqual({ error: "You already have an account here.", accountExists: true });
     expect(await db.affiliate.count({ where: { merchantId } })).toBe(1);
     expect(signInMock).not.toHaveBeenCalled();
   });
@@ -314,5 +317,57 @@ describe.skipIf(!hasDatabase)("createAffiliateSignup", () => {
     );
     const affiliates = await db.affiliate.findMany({ where: { merchantId } });
     expect(affiliates).toHaveLength(0);
+  });
+
+  describe("from an invite", () => {
+    async function closedProgram() {
+      return db.program.create({
+        data: {
+          slug: `vip-${crypto.randomUUID().slice(0, 8)}`,
+          merchantId,
+          name: "VIP",
+          defaultCommissionRate: "40.00",
+          commissionDurationType: "FOREVER",
+          attributionWindowDays: 60,
+          holdingPeriodDays: 30,
+          signupOpen: false,
+        },
+      });
+    }
+
+    async function inviteTo(program: { id: string }, email: string) {
+      const invite = await inviteToProgram(ownerId, merchantId, program.id, email);
+      if ("error" in invite) throw new Error(invite.error);
+      return new URL(invite.url).searchParams.get("invite")!;
+    }
+
+    it("opens a closed program for the invited email", async () => {
+      const vip = await closedProgram();
+      referralCodeQueue.push("vera");
+      const fd = formDataFor("Vera", "Vera@Example.com");
+      fd.set("invite", await inviteTo(vip, "vera@example.com"));
+      await createAffiliateSignup(vip.slug, { error: "" }, fd);
+      const vera = await db.affiliate.findFirst({ where: { merchantId, email: "vera@example.com" } });
+      expect(vera?.programId).toBe(vip.id);
+    });
+
+    it("refuses another email on the invite, and a closed program with no invite", async () => {
+      const vip = await closedProgram();
+      const other = formDataFor("Mallory", "mallory@example.com");
+      other.set("invite", await inviteTo(vip, "vera@example.com"));
+      expect(await createAffiliateSignup(vip.slug, { error: "" }, other)).toEqual({ error: "This invite is for vera@example.com. Sign up with that email." });
+      expect(await createAffiliateSignup(vip.slug, { error: "" }, formDataFor("Mallory", "mallory@example.com"))).toEqual({
+        error: "This signup link no longer works. Ask the program owner for a new one.",
+      });
+      expect(await db.affiliate.count({ where: { merchantId } })).toBe(0);
+    });
+
+    it("does not open a different program than the one invited to", async () => {
+      const vip = await closedProgram();
+      const other = await closedProgram();
+      const fd = formDataFor("Vera", "vera@example.com");
+      fd.set("invite", await inviteTo(vip, "vera@example.com"));
+      expect(await createAffiliateSignup(other.slug, { error: "" }, fd)).toEqual({ error: "This signup link no longer works. Ask the program owner for a new one." });
+    });
   });
 });

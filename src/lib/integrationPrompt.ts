@@ -1,4 +1,5 @@
 import type { CheckoutGuide } from "@/lib/checkoutGuide";
+import { DISCOUNT_COOKIE, REFERRAL_COOKIE } from "@/lib/referral";
 
 /**
  * The text behind "Copy AI prompt", one per snippet.
@@ -32,6 +33,13 @@ export function checkoutPrompt(input: { guide: CheckoutGuide }): string {
     snippet,
     "",
     "Keep any metadata that is already being set.",
+    "",
+    "When a visitor came through an affiliate link that applies the",
+    `affiliate's discount, the ${DISCOUNT_COOKIE} cookie holds it as`,
+    "URL-encoded JSON. If it parses, and its",
+    `\`token\` equals the ${REFERRAL_COOKIE} cookie, apply its \`ref\``,
+    `to the same session with \`${prompt.discount}\`. If the provider`,
+    "refuses the session because of it, create the session again without it.",
     "",
     `If the site only uses ${prompt.hosted}, change nothing here. The tracking script already covers them.`,
   ].join("\n");

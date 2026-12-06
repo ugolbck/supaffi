@@ -356,7 +356,7 @@ createServer(async (req, res) => {
   if (url.pathname.startsWith("/_test/")) {
     const body = text ? JSON.parse(text) : {};
     const route = { "/_test/checkout": testCheckout, "/_test/refund": testRefund, "/_test/dispute": testDispute }[url.pathname];
-    if (url.pathname === "/_test/state") return send(res, 200, { endpoints: [...state.endpoints.values()], deliveries: state.deliveries });
+    if (url.pathname === "/_test/state") return send(res, 200, { endpoints: [...state.endpoints.values()], promotionCodes: [...state.promotionCodes.values()], deliveries: state.deliveries });
     if (!route) return send(res, 404, notFound(url.pathname));
     const result = await route(body);
     return result ? send(res, 200, result) : send(res, 404, notFound(url.pathname));

@@ -4,6 +4,7 @@ import type { CommissionDurationType } from "@prisma/client";
 import { uniqueSlug } from "@/lib/slug";
 import type { CouponList } from "@/lib/coupon";
 import { paymentProviderFor } from "@/lib/payments";
+import { decrypt } from "@/lib/crypto";
 
 export type ProgramInput = {
   name: string;
@@ -19,6 +20,8 @@ export type ProgramInput = {
   /** Left out by onboarding too. Null takes the discount away. See `programDiscount`. */
   discountRef?: string | null;
   discountLabel?: string | null;
+  /** Left out by onboarding too. Only on with a discount. */
+  linkDiscount?: boolean;
 };
 
 /**
@@ -33,6 +36,19 @@ export async function couponsForProgramForm(ownerId: string, merchantId: string)
   const codes = merchant && paymentProviderFor(merchant).promoCodes;
   if (!merchant?.paymentKeyEnc || !codes) return null;
   return codes.listDiscounts(merchant);
+}
+
+/**
+ * Whether the product's Stripe key is a test one, so a link into Stripe's
+ * dashboard opens test mode, where that key's coupons live.
+ */
+export async function stripeTestMode(ownerId: string, merchantId: string): Promise<boolean> {
+  const merchant = await db.merchant.findFirst({
+    where: { id: merchantId, ownerId },
+    select: { paymentProvider: true, paymentKeyEnc: true },
+  });
+  if (merchant?.paymentProvider !== "STRIPE" || !merchant.paymentKeyEnc) return false;
+  return /^(sk|rk)_test_/.test(decrypt(merchant.paymentKeyEnc));
 }
 
 /**
@@ -107,6 +123,7 @@ export async function listProgramsForMerchant(
     signupOpen: boolean;
     discountRef: string | null;
     discountLabel: string | null;
+    linkDiscount: boolean;
     minimumPayout: string | null;
     affiliateCount: number;
   }[]
@@ -127,6 +144,7 @@ export async function listProgramsForMerchant(
       signupOpen: true,
       discountRef: true,
       discountLabel: true,
+      linkDiscount: true,
       minimumPayout: true,
       _count: { select: { affiliates: true } },
     },
@@ -221,10 +239,12 @@ export type ProgramForSignup = {
 
 export async function getProgramForSignup(
   merchantId: string,
-  programSlug: string
+  programSlug: string,
+  /** Opens a closed program too, for someone the Owner invited to it. */
+  options: { invited?: boolean } = {}
 ): Promise<ProgramForSignup | null> {
   const program = await db.program.findFirst({
-    where: { slug: programSlug, merchantId, signupOpen: true },
+    where: { slug: programSlug, merchantId, ...(options.invited ? {} : { signupOpen: true }) },
     select: {
       id: true,
       name: true,

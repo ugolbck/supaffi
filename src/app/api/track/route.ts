@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { randomUUID } from "crypto";
 import { db } from "@/lib/db";
 import { ext } from "@/extensions";
@@ -6,6 +6,7 @@ import { servedDomain } from "@/lib/domainOwnership";
 import { REFERRAL_QUERY_PARAM } from "@/lib/referral";
 import { clientAddress, isPrivateAddress } from "@/lib/clientAddress";
 import { isClickLimited, rememberClick } from "@/lib/trackThrottle";
+import { linkDiscountFor, linkDiscountNow, logLinkDiscountError } from "@/lib/promoCode";
 
 const CORS = { "Access-Control-Allow-Origin": "*" };
 
@@ -83,7 +84,7 @@ export async function GET(req: NextRequest) {
       held.fraudConfirmedAt === null &&
       Date.now() - held.createdAt.getTime() < RELOAD_WINDOW_MS
     ) {
-      return NextResponse.json({ referralToken: heldToken }, { headers: CORS });
+      return answer(heldToken, link.affiliate.id);
     }
   }
 
@@ -113,5 +114,26 @@ export async function GET(req: NextRequest) {
     },
   });
 
-  return NextResponse.json({ referralToken }, { headers: CORS });
+  return answer(referralToken, link.affiliate.id);
+}
+
+/**
+ * The token, and the discount the Affiliate's program applies through their
+ * link, if any, read from the database only: the visitor's links are tagged
+ * with the token as soon as it arrives, and a click must never wait on the
+ * payment provider. An Affiliate whose code still has to be made gets it made
+ * after the answer, and the script asks for it a moment later
+ * (`discountPending`). A lookup that fails leaves the click as it is: tracked,
+ * with no discount.
+ */
+async function answer(referralToken: string, affiliateId: string) {
+  const discount = await linkDiscountNow(affiliateId).catch((err) => {
+    logLinkDiscountError(affiliateId, err);
+    return null;
+  });
+  if (discount === "pending") {
+    after(() => linkDiscountFor(affiliateId).catch((err) => logLinkDiscountError(affiliateId, err)));
+    return NextResponse.json({ referralToken, discountPending: true }, { headers: CORS });
+  }
+  return NextResponse.json(discount ? { referralToken, discount } : { referralToken }, { headers: CORS });
 }

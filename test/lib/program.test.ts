@@ -24,7 +24,9 @@ import {
   getClosedProgramName,
   getDefaultProgramSlug,
   programDiscount,
+  stripeTestMode,
 } from "@/lib/program";
+import { encrypt } from "@/lib/crypto";
 
 // Skip this whole suite cleanly when no database is reachable, instead of
 // letting Prisma throw an opaque connection error mid-run. Checked once, up
@@ -333,6 +335,20 @@ describe.skipIf(!hasDatabase)("program", () => {
 
       await updateProgram(ownerId, merchantId, id, { ...baseInput, discountRef: null, discountLabel: null });
       expect((await getProgramForSignup(merchantId, slug))?.discountLabel).toBeNull();
+    });
+  });
+
+  describe("stripeTestMode", () => {
+    it("is on for a test key only", async () => {
+      for (const [key, test] of [["sk_test_abc", true], ["rk_test_abc", true], ["rk_live_abc", false], ["sk_live_abc", false]] as const) {
+        await db.merchant.update({ where: { id: merchantId }, data: { paymentKeyEnc: encrypt(key) } });
+        expect(await stripeTestMode(ownerId, merchantId)).toBe(test);
+      }
+    });
+
+    it("is off for another owner's product", async () => {
+      await db.merchant.update({ where: { id: merchantId }, data: { paymentKeyEnc: encrypt("sk_test_abc") } });
+      expect(await stripeTestMode("someone-else", merchantId)).toBe(false);
     });
   });
 });

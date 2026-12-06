@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { paymentLinkSale, polarLinkSale, promoCodeSale, sale } from "./provider";
@@ -332,6 +333,91 @@ test("a balance below the minimum waits, then is paid with a PayPal file and a r
   await expect(affiliate.getByText("only the owner sees this")).toHaveCount(0);
 });
 
+test("an affiliate link fills in the affiliate's code at checkout", async ({ browser, request }) => {
+  // The owner has links apply the program's discount.
+  await owner.goto(`${ADMIN}/dashboard/products/shop/programs`);
+  await owner.getByRole("button", { name: "Edit" }).first().click();
+  const sheet = owner.getByRole("dialog");
+  await sheet.getByText("Apply automatically").click();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByRole("dialog")).toHaveCount(0);
+
+  // The owner turned Alice's code off, so her link carries no code and no new
+  // one is made in its place.
+  const first = await newPage(browser);
+  await first.goto(`${SHOP}/?via=${AFFILIATE.code}`);
+  await expect(first.getByTestId("payment-link")).toHaveAttribute("href", /client_reference_id=/);
+  await expect(first.getByTestId("payment-link")).not.toHaveAttribute("href", /prefilled_promo_code=/);
+
+  // The owner gives her a new code, made in Stripe from the program's coupon.
+  await owner.goto(`${ADMIN}/dashboard/products/shop/affiliates`);
+  await owner.getByRole("link", { name: AFFILIATE.name }).first().click();
+  const panel = owner.getByRole("dialog");
+  await expect(panel.getByLabel("New promo code")).toHaveValue("ALICE");
+  await panel.getByRole("button", { name: "Create code" }).click();
+  await expect(panel.getByText("ALICE", { exact: true })).toBeVisible();
+
+  const buyer = await newPage(browser);
+  await buyer.goto(`${SHOP}/?via=${AFFILIATE.code}`);
+  const link = buyer.getByTestId("payment-link");
+  await expect(link).toHaveAttribute("href", /prefilled_promo_code=ALICE(&|$)/);
+  const state = await (await request.get("http://127.0.0.1:12111/_test/state")).json();
+  expect(state.promotionCodes.find((p: { code: string }) => p.code === "ALICE")).toMatchObject({
+    active: true,
+    promotion: { coupon: "coupon_partner" },
+    restrictions: { first_time_transaction: true },
+  });
+
+  // The code stays on the link on the next page.
+  await buyer.goto(SHOP);
+  await expect(buyer.getByTestId("payment-link")).toHaveAttribute("href", /prefilled_promo_code=ALICE(&|$)/);
+
+  // Paid with both the referral and the code: one commission, Alice's.
+  const href = new URL((await buyer.getByTestId("payment-link").getAttribute("href"))!);
+  const res = await request.post("http://127.0.0.1:12111/_test/checkout", {
+    data: {
+      amount: 9000,
+      email: "discount-buyer@example.com",
+      client_reference_id: href.searchParams.get("client_reference_id"),
+      promotion_code: href.searchParams.get("prefilled_promo_code"),
+      cardFingerprint: "fp_discount_buyer_card",
+    },
+  });
+  expect((await res.json()).deliveries.map((d: { status: number }) => d.status)).toEqual([200]);
+  await owner.goto(`${ADMIN}/dashboard/products/shop/commissions`);
+  await eventually(owner, async () => {
+    const rows = owner.getByRole("row").filter({ has: owner.getByRole("cell", { name: "$27.00" }) });
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(AFFILIATE.name);
+    await expect(rows.getByRole("cell", { name: "Flagged" })).toHaveCount(0);
+  });
+
+  // Alice sees the code made for her.
+  await affiliate.goto(`${PRODUCT_DOMAIN}/affiliates/dashboard`);
+  await expect(affiliate.getByText("ALICE", { exact: true })).toBeVisible();
+
+  // An affiliate who never had a code gets one made on their first click,
+  // after the click is answered, so the visitor's links carry the referral
+  // straight away and the code a moment later.
+  const dana = await newPage(browser);
+  await dana.goto(`${PRODUCT_DOMAIN}/affiliates/signup/shop`);
+  await dana.getByLabel("Name").fill("Dana");
+  await dana.getByLabel("Email").fill("dana@example.com");
+  await dana.getByLabel("Password").fill("dana-password-123");
+  await dana.getByLabel("Your referral link").fill("dana");
+  await dana.getByRole("button", { name: "Get my link" }).click();
+  await dana.waitForURL(/\/affiliates\/dashboard/);
+
+  const visitor = await newPage(browser);
+  await visitor.goto(`${SHOP}/?via=dana`);
+  await expect(visitor.getByTestId("payment-link")).toHaveAttribute("href", /client_reference_id=/);
+  await expect(visitor.getByTestId("payment-link")).toHaveAttribute("href", /prefilled_promo_code=DANA/);
+  const made = (await (await request.get("http://127.0.0.1:12111/_test/state")).json()).promotionCodes.find((p: { code: string }) =>
+    p.code.startsWith("DANA")
+  );
+  expect(made).toMatchObject({ active: true, promotion: { coupon: "coupon_partner" } });
+});
+
 test("a program imported from Rewardful keeps its links and its history", async ({ browser }) => {
   await owner.goto(`${ADMIN}/dashboard/products/shop/settings`);
   await owner.getByRole("button", { name: "Import" }).click();
@@ -531,3 +617,225 @@ test("a Polar promo code earns for its affiliate with no click", async ({ browse
   expect(state.discounts.find((d: { id: string }) => d.id === made.id).deleted).toBe(true);
 });
 
+test("a Polar checkout link fills in the affiliate's code", async ({ browser, request }) => {
+  await owner.goto(`${ADMIN}/dashboard/products/polar-shop/programs`);
+  await owner.getByRole("button", { name: "Edit" }).first().click();
+  await owner.getByRole("dialog").getByText("Apply automatically").click();
+  await owner.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByRole("dialog")).toHaveCount(0);
+
+  // Bob's code was turned off, so his link carries none until the owner gives
+  // him a new one, made in Polar from the program's discount.
+  const first = await newPage(browser);
+  await first.goto("https://polarshop.test/?via=bob");
+  await expect(first.getByTestId("polar-link")).toHaveAttribute("href", /reference_id=/);
+  await expect(first.getByTestId("polar-link")).not.toHaveAttribute("href", /discount_code=/);
+
+  await owner.goto(`${ADMIN}/dashboard/products/polar-shop/affiliates`);
+  await owner.getByRole("link", { name: "Bob" }).first().click();
+  const panel = owner.getByRole("dialog");
+  await panel.getByLabel("New promo code").fill("BOB");
+  await panel.getByRole("button", { name: "Create code" }).click();
+  await expect(panel.getByText("BOB", { exact: true })).toBeVisible();
+
+  const buyer = await newPage(browser);
+  await buyer.goto("https://polarshop.test/?via=bob");
+  const link = buyer.getByTestId("polar-link");
+  await expect(link).toHaveAttribute("href", /discount_code=BOB(&|$)/);
+  const state = await (await request.get("http://127.0.0.1:12112/_test/state")).json();
+  expect(state.discounts.find((d: { code: string | null; deleted?: boolean }) => d.code === "BOB" && !d.deleted)).toMatchObject({
+    basis_points: 2000,
+    max_redemptions_per_customer: 1,
+  });
+
+  // Paid with both the reference and the code: one commission, Bob's.
+  const href = new URL((await link.getAttribute("href"))!);
+  const res = await buyer.request.post("http://127.0.0.1:12112/_test/order", {
+    data: {
+      net_amount: 8000,
+      email: "polar-discount-buyer@example.com",
+      reference_id: href.searchParams.get("reference_id"),
+      discount_code: href.searchParams.get("discount_code"),
+    },
+  });
+  expect((await res.json()).deliveries.map((d: { status: number }) => d.status)).toEqual([200]);
+  await owner.goto(`${ADMIN}/dashboard/products/polar-shop/commissions`);
+  await eventually(owner, async () => {
+    const rows = owner.getByRole("row").filter({ has: owner.getByRole("cell", { name: "$24.00" }) });
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("Bob");
+  });
+});
+
+// The MCP endpoint, called from the owner's browser through Caddy as an
+// assistant would call it. Raw JSON-RPC, so the test needs no MCP client.
+async function mcp(key: string, method: string, params: unknown = {}) {
+  return owner.evaluate(
+    async ({ key, method, params }) => {
+      const res = await fetch("/api/mcp", {
+        method: "POST",
+        credentials: "omit",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${key}` },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      if (res.status !== 200) return { status: res.status, body: null };
+      // A JSON body, or one server-sent event carrying it.
+      const text = await res.text();
+      const data = text.startsWith("{") ? text : text.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5)).join("");
+      return { status: res.status, body: JSON.parse(data) };
+    },
+    { key, method, params }
+  );
+}
+
+async function tool(key: string, name: string, args: Record<string, unknown> = {}) {
+  const res = await mcp(key, "tools/call", { name, arguments: args });
+  const result = res.body?.result;
+  return { status: res.status, isError: result?.isError === true || !!res.body?.error, data: result && !result.isError ? JSON.parse(result.content[0].text) : null };
+}
+
+async function newKey(name: string, access: "Read" | "Read & write"): Promise<string> {
+  await owner.goto(`${ADMIN}/dashboard/mcp`);
+  await owner.getByRole("button", { name: "New key" }).click();
+  const dialog = owner.getByRole("dialog");
+  await dialog.getByLabel("Name").fill(name);
+  if (access !== "Read") {
+    await dialog.getByLabel("Access").click();
+    await owner.getByRole("option", { name: access }).click();
+  }
+  await dialog.getByRole("button", { name: "Create key" }).click();
+  const key = (await dialog.locator("span.font-mono").first().textContent())?.trim() ?? "";
+  expect(key).toMatch(/^spf_/);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  return key;
+}
+
+test("an AI assistant reads the program with a read only key, and loses it when revoked", async () => {
+  const key = await newKey("Reports", "Read");
+
+  const init = await mcp(key, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } });
+  expect(init.status).toBe(200);
+  expect(init.body.result.serverInfo.name).toBe("supaffi");
+
+  const products = await tool(key, "list_products");
+  expect(products.data.map((p: { slug: string }) => p.slug)).toContain("shop");
+  const affiliates = await tool(key, "list_affiliates", { product: "shop" });
+  expect(affiliates.data.affiliates.map((a: { email: string }) => a.email)).toContain(AFFILIATE.email);
+  const report = await tool(key, "get_report", { product: "shop", range: "30d" });
+  expect(report.data.sales).toBeGreaterThan(0);
+
+  // No write tools for a read only key.
+  expect((await tool(key, "create_program", { product: "shop" })).isError).toBe(true);
+
+  await owner.goto(`${ADMIN}/dashboard/mcp`);
+  await owner.getByRole("row", { name: /Reports/ }).getByRole("button", { name: "Revoke" }).click();
+  await owner.getByRole("alertdialog").getByRole("button", { name: "Revoke key" }).click();
+  // The open dialog hides the table from the accessibility tree, so the row
+  // only counts as gone once the dialog is.
+  await expect(owner.getByRole("alertdialog")).toHaveCount(0);
+  await expect(owner.getByRole("row", { name: /Reports/ })).toHaveCount(0);
+  expect((await mcp(key, "tools/list")).status).toBe(401);
+});
+
+test("an AI assistant with a read & write key creates a program the owner then sees", async () => {
+  const key = await newKey("Agent", "Read & write");
+  const created = await tool(key, "create_program", {
+    product: "shop",
+    name: "Creators",
+    commissionRatePercent: 40,
+    duration: "ONE_TIME",
+    attributionWindowDays: 30,
+    holdingPeriodDays: 14,
+    signupOpen: false,
+  });
+  expect(created.data.created.slug).toBe("creators");
+  await owner.goto(`${ADMIN}/dashboard/products/shop/programs`);
+  await expect(owner.getByText("Creators")).toBeVisible();
+});
+
+test("an AI assistant invites someone to a closed program, and they join from the email", async ({ browser }) => {
+  const key = await newKey("Inviter", "Read & write");
+  const invited = await tool(key, "invite_affiliate", { product: "shop", program: "creators", email: "carol@example.com" });
+  expect(invited.data).toMatchObject({ invited: "carol@example.com", program: "Creators", emailed: true });
+
+  const invite = await email("carol@example.com", "Shop invites you to its affiliate program");
+  expect(invite.text).toContain("40% of the first payment");
+  const carol = await newPage(browser);
+  // On the product's current affiliate domain, which an earlier step moved.
+  const link = invite.text.match(/https:\/\/\S+\/affiliates\/signup\/creators\?invite=\S+/)?.[0];
+  expect(link).toBeTruthy();
+  await carol.goto(link!);
+  await expect(carol.getByLabel("Email")).toHaveValue("carol@example.com");
+  await carol.getByLabel("Name").fill("Carol");
+  await carol.getByLabel("Password").fill("carol-password-123");
+  await carol.getByRole("button", { name: "Get my link" }).click();
+  await carol.waitForURL(/\/affiliates\/dashboard/);
+
+  // Without the invite the program stays closed.
+  const stranger = await newPage(browser);
+  await stranger.goto(new URL("/affiliates/signup/creators", link).toString());
+  await expect(stranger.getByText("Invite only")).toBeVisible();
+  await expect(stranger.getByText("Ask Shop for an invite.")).toBeVisible();
+  // A broken or expired invite says so, with the way in for someone who already signed up.
+  await stranger.goto(`${new URL("/affiliates/signup/creators", link).toString()}?invite=i1.x.y.z`);
+  await expect(stranger.getByText("This invite no longer works")).toBeVisible();
+  await expect(stranger.getByRole("button", { name: "Log in" })).toBeVisible();
+  // The same invite again, once used, is a login.
+  await stranger.goto(link!);
+  await expect(stranger.getByRole("button", { name: "Log in" })).toBeVisible();
+  await expect(stranger.getByRole("button", { name: "Get my link" })).toHaveCount(0);
+});
+
+test("an AI assistant signs in and the owner approves it", async ({ browser }) => {
+  const discovered = await owner.evaluate(async () => (await fetch("/.well-known/oauth-protected-resource")).json());
+  expect(discovered).toMatchObject({ resource: `${ADMIN}/api/mcp`, authorization_servers: [ADMIN] });
+
+  const redirect = `${SHOP}/oauth/callback`;
+  const client = await owner.evaluate(
+    async (redirect) =>
+      (await fetch("/api/oauth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ client_name: "E2E Assistant", redirect_uris: [redirect] }),
+      })).json(),
+    redirect
+  );
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const authorize = new URL(`${ADMIN}/dashboard/mcp/authorize`);
+  for (const [k, v] of Object.entries({
+    response_type: "code",
+    client_id: client.client_id,
+    redirect_uri: redirect,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state: "e2e-state",
+    scope: "read",
+  })) authorize.searchParams.set(k, v);
+
+  // Logged out, the approval page sends the owner through login and back.
+  const fresh = await newPage(browser);
+  await fresh.goto(authorize.toString());
+  await fresh.waitForURL(/\/login\?next=/);
+  await fresh.getByLabel("Email").fill(OWNER.email);
+  await fresh.getByLabel("Password").fill(OWNER.password);
+  await fresh.getByRole("button", { name: "Log in" }).click();
+  await expect(fresh.getByRole("heading", { name: "Connect an assistant to Supaffi?" })).toBeVisible();
+  await expect(fresh.getByText("E2E Assistant")).toBeVisible();
+  await expect(fresh.getByText(redirect)).toBeVisible();
+  await fresh.getByRole("button", { name: "Allow" }).click();
+  await fresh.waitForURL((url) => url.href.startsWith(redirect));
+  const back = new URL(fresh.url());
+  expect(back.searchParams.get("state")).toBe("e2e-state");
+
+  const token = await owner.evaluate(
+    async (form) =>
+      (await fetch("/api/oauth/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form) })).json(),
+    { grant_type: "authorization_code", code: back.searchParams.get("code")!, client_id: client.client_id, redirect_uri: redirect, code_verifier: verifier }
+  );
+  expect(token).toMatchObject({ token_type: "Bearer", scope: "read" });
+  expect((await tool(token.access_token, "list_programs", { product: "shop" })).data.length).toBeGreaterThan(0);
+
+  await owner.goto(`${ADMIN}/dashboard/mcp`);
+  await expect(owner.getByRole("row", { name: /E2E Assistant Signed in/ })).toBeVisible();
+});

@@ -5,9 +5,10 @@ import { Plus } from "lucide-react";
 import type { CommissionDurationType } from "@prisma/client";
 import { requireOwner } from "@/app/requireOwner";
 import { getMerchantForOwnerBySlug } from "@/lib/merchant";
-import { couponsForProgramForm, listProgramsForMerchant } from "@/lib/program";
+import { couponsForProgramForm, listProgramsForMerchant, stripeTestMode } from "@/lib/program";
 import type { ProgramFormValues } from "@/lib/programValidation";
 import { signupLinkFor } from "@/lib/url";
+import { polarDashboardUrl } from "@/lib/payments/polar/webhookEvents";
 import { Button } from "@/components/ui/button";
 import { Page, PageTitle } from "@/components/dashboard/Page";
 import { ProgramCard } from "@/components/dashboard/ProgramCard";
@@ -33,6 +34,7 @@ type Program = {
   signupOpen: boolean;
   discountRef: string | null;
   discountLabel: string | null;
+  linkDiscount: boolean;
   minimumPayout: string | null;
   affiliateCount: number;
 };
@@ -82,14 +84,18 @@ export default async function ProgramsPage({
   const editing = query.edit ? programs.find((p) => p.id === query.edit) ?? null : null;
   // Asked of Stripe only while a form is open, never for the list itself.
   const coupons = query.new || editing ? await couponsForProgramForm(ownerId, merchant.id) : null;
+  const stripeTest = coupons && merchant.paymentProvider === "STRIPE" ? await stripeTestMode(ownerId, merchant.id) : false;
   const discountFor = (p: Program | null) =>
     coupons
       ? {
           coupons,
           value: p?.discountRef ?? null,
+          linkDiscount: p?.linkDiscount ?? false,
           replaceKeyHref: `/dashboard/products/${merchant.slug}/settings?replace=payment-key`,
-          // Polar has no first-purchase rule; each code is limited to one use per customer.
-          rule: merchant.paymentProvider === "POLAR" ? "Once per customer." : "New customers only.",
+          create:
+            merchant.paymentProvider === "POLAR"
+              ? { href: polarDashboardUrl(merchant.paymentSandbox), label: "Open Polar" }
+              : { href: `https://dashboard.stripe.com/${stripeTest ? "test/" : ""}coupons/create`, label: "Create a coupon in Stripe" },
         }
       : undefined;
 
@@ -116,7 +122,10 @@ export default async function ProgramsPage({
             attributionDays={p.attributionWindowDays}
             holdingDays={p.holdingPeriodDays}
             affiliateCount={p.affiliateCount}
+            affiliatesHref={`/dashboard/products/${merchant.slug}/affiliates?program=${p.slug}`}
+            inviteHref={`/dashboard/products/${merchant.slug}/affiliates?program=${p.slug}&invite=1`}
             discount={p.discountRef ? p.discountLabel : null}
+            throughLinks={!!p.discountRef && p.linkDiscount}
             signupLink={p.signupOpen && merchant.domain ? signupLinkFor(merchant.domain, p.slug, defaultSlug) : null}
             unlinked={p.signupOpen && !merchant.domain ? <SetDomainFirst slug={merchant.slug} className="px-2" /> : undefined}
             editHref={`${base}?edit=${p.id}`}

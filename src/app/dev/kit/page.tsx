@@ -1012,8 +1012,8 @@ function EOverview({ recurring = true, claim = false }: { recurring?: boolean; c
       terms="30% of every payment for 12 months · sales up to 60 days after a click · payable after 30 days"
       promoCode={
         claim
-          ? { kind: "claim", suggested: "SARAH20", discountLabel: "20% off for 3 months" }
-          : { kind: "code", code: "SARAH20", discountLabel: "20% off for 3 months" }
+          ? { kind: "claim", suggested: "SARAH20", discountLabel: "20% off for 3 months", throughLinks: false, replacesOff: false }
+          : { kind: "code", code: "SARAH20", discountLabel: "20% off for 3 months", throughLinks: true }
       }
       recent={E_RECENT}
       series={E_SERIES}

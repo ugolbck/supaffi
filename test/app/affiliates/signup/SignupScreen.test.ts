@@ -5,13 +5,13 @@ describe("durationTerm", () => {
   it("reads as an ongoing payment for FOREVER", () => {
     expect(
       durationTerm({ rate: 20, durationType: "FOREVER", durationMonths: null })
-    ).toEqual({ value: "Every payment", hint: "as long as the customer pays" });
+    ).toEqual({ rateHint: "of every payment", value: "Every payment", hint: "as long as the customer pays" });
   });
 
   it("counts the months for FIXED_MONTHS", () => {
     expect(
       durationTerm({ rate: 20, durationType: "FIXED_MONTHS", durationMonths: 6 })
-    ).toEqual({ value: "6 months", hint: "of everything the customer pays" });
+    ).toEqual({ rateHint: "of every payment for 6 months", value: "6 months", hint: "from the customer's first payment" });
   });
 
   it("never falls through to one-time wording for FIXED_MONTHS, even without a month count", () => {
@@ -21,13 +21,13 @@ describe("durationTerm", () => {
       durationMonths: null,
     });
     expect(result.value).not.toBe("First payment");
-    expect(result.hint).toBe("of everything the customer pays");
+    expect(result.rateHint).toBe("of every payment for a set period");
   });
 
   it("reads as a single payment for ONE_TIME", () => {
     expect(
       durationTerm({ rate: 20, durationType: "ONE_TIME", durationMonths: null })
-    ).toEqual({ value: "First payment", hint: "one commission per customer" });
+    ).toEqual({ rateHint: "of the first payment", value: "First payment", hint: "one commission per customer" });
   });
 });
 

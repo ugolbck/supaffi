@@ -45,7 +45,7 @@ export function validateProgramInput(
 
   const holdingPeriodDays = Number(input.holdingPeriodDays);
   if (!Number.isFinite(holdingPeriodDays) || holdingPeriodDays <= 0 || !Number.isInteger(holdingPeriodDays)) {
-    return { error: "Hold before paying must be a whole number of days, at least 1" };
+    return { error: "Paid after must be a whole number of days, at least 1" };
   }
 
   let minimumPayout: string | null | undefined;

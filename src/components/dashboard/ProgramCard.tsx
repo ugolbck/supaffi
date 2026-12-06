@@ -19,7 +19,10 @@ export function ProgramCard({
   attributionDays,
   holdingDays,
   affiliateCount,
+  affiliatesHref,
+  inviteHref,
   discount,
+  throughLinks = false,
   signupLink,
   unlinked,
   editHref,
@@ -31,8 +34,14 @@ export function ProgramCard({
   attributionDays: number;
   holdingDays: number;
   affiliateCount: number;
+  /** The Affiliates page filtered to this program. */
+  affiliatesHref?: string;
+  /** Where an invite-only program's Invite button goes. */
+  inviteHref?: string;
   /** What a customer gets with an affiliate's code, "20% off for 3 months". Null: no codes. */
   discount?: string | null;
+  /** Whether the discount is applied through affiliate links. */
+  throughLinks?: boolean;
   /** Null when the program's signup is closed. */
   signupLink: string | null;
   /** Shown in place of the link when signup is open but there is no address for it. */
@@ -45,36 +54,52 @@ export function ProgramCard({
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-5">
           <p className="truncate text-[17px] font-medium tracking-tight">{name}</p>
           <dl className="flex divide-x divide-neutral-200">
-            <Term icon={<CalendarDays />} value={`${attributionDays} days`} label="Attribution" first />
-            <Term icon={<Clock />} value={`${holdingDays} days`} label="Hold" />
+            <Term icon={<CalendarDays />} value={`${attributionDays} days`} label="Time to buy" first />
+            <Term icon={<Clock />} value={`${holdingDays} days`} label="Paid after" />
           </dl>
         </div>
         <div className="flex w-40 shrink-0 flex-col justify-center rounded-(--radius) bg-accent-50 px-4 py-3">
-          <span className="text-[11px] font-medium tracking-[0.04em] text-accent-700 uppercase">Earn</span>
+          <span className="text-[13px] font-medium text-accent-700">Commission</span>
           <span className="font-heading text-[34px] leading-none font-medium tracking-tight text-accent-800 tabular-nums">
             {rate}%
           </span>
           <span className="mt-1 text-[13px] font-medium text-accent-700">{duration}</span>
         </div>
       </div>
-      <div className="flex items-center justify-between gap-4 px-5 py-3">
-        <span className="flex min-w-0 items-center gap-4 text-sm text-muted-foreground">
-          <span className="flex shrink-0 items-center gap-2">
-            <Users className="size-4" />
-            <span className="tabular-nums">{affiliateCount === 1 ? "1 affiliate" : `${affiliateCount} affiliates`}</span>
+      {discount && (
+        <div className="flex items-center gap-2 px-5 py-3 text-sm text-muted-foreground">
+          <TicketPercent className="size-4 shrink-0" />
+          <span>
+            Customers get {discount}
+            {throughLinks && ", no code needed"}
           </span>
-          {discount && (
-            <span className="flex min-w-0 items-center gap-2">
-              <TicketPercent className="size-4 shrink-0" />
-              <span className="truncate">{discount}</span>
-            </span>
-          )}
-        </span>
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-4 px-5 py-3">
+        {affiliatesHref ? (
+          <Link
+            href={affiliatesHref}
+            className="flex shrink-0 cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <AffiliateCount count={affiliateCount} />
+          </Link>
+        ) : (
+          <span className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+            <AffiliateCount count={affiliateCount} />
+          </span>
+        )}
         <div className="flex shrink-0 items-center gap-1.5">
           {signupLink ? (
             <CopyLinkButton link={signupLink} size="sm" label="Copy signup link" />
           ) : (
-            unlinked ?? <span className="px-2 text-sm text-muted-foreground">Invite only</span>
+            unlinked ??
+            (inviteHref ? (
+              <Button variant="secondary" size="sm" className="cursor-pointer" render={<Link href={inviteHref} />}>
+                Invite
+              </Button>
+            ) : (
+              <span className="px-2 text-sm text-muted-foreground">Invite only</span>
+            ))
           )}
           <Button variant="ghost" size="sm" render={<Link href={editHref} />}>
             <Pencil />
@@ -83,6 +108,15 @@ export function ProgramCard({
         </div>
       </div>
     </div>
+  );
+}
+
+function AffiliateCount({ count }: { count: number }) {
+  return (
+    <>
+      <Users className="size-4" />
+      <span className="tabular-nums">{count === 1 ? "1 affiliate" : `${count} affiliates`}</span>
+    </>
   );
 }
 

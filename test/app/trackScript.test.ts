@@ -6,7 +6,7 @@ import vm from "node:vm";
 
 import { db } from "@/lib/db";
 import { GET } from "@/app/track.js/route";
-import { REFERRAL_CLIENT_REFERENCE_PREFIX, REFERRAL_COOKIE } from "@/lib/referral";
+import { DISCOUNT_COOKIE, REFERRAL_CLIENT_REFERENCE_PREFIX, REFERRAL_COOKIE } from "@/lib/referral";
 
 let hasDatabase = false;
 if (process.env.DATABASE_URL) {
@@ -122,55 +122,107 @@ function notify(node: FakeEl) {
 // before the script runs. Returns the body and a way to click an element.
 async function runOn(
   code: string,
-  opts: { search?: string; cookie?: string; blockCookieWrites?: boolean; build?: (body: FakeEl) => void } = {},
+  opts: {
+    search?: string;
+    cookie?: string;
+    blockCookieWrites?: boolean;
+    build?: (body: FakeEl) => void;
+    /** What /api/track answers. */
+    answer?: object;
+    /** What /api/track/discount answers; unreachable when left out. A function answers each call in turn. */
+    check?: object | (() => { status: number; body?: object });
+    /** /api/track's status when it does not answer with a click. */
+    trackStatus?: number;
+  } = {},
 ) {
   observers = [];
+  const timers: { fn: () => void; ms: number }[] = [];
   rootEl = new FakeEl("html");
   const body = rootEl.appendChild(new FakeEl("body"));
   opts.build?.(body);
   const listeners: Array<{ type: string; fn: (e: { target: FakeEl }) => void }> = [];
   // A blocked write (a consent tool wrapping document.cookie) is dropped by the
-  // setter; the test's own changes go through `jar` directly.
-  let jar = opts.cookie ?? "";
+  // setter; the test's own changes go through `jar` directly. A write sets
+  // one cookie, as a browser's does, and max-age=0 removes it.
+  const jar = new Map<string, string>();
+  const load = (raw: string) => {
+    jar.clear();
+    for (const part of raw.split("; ").filter(Boolean)) {
+      const at = part.indexOf("=");
+      jar.set(part.slice(0, at), part.slice(at + 1));
+    }
+  };
+  load(opts.cookie ?? "");
   const document = {
     documentElement: rootEl,
     get cookie() {
-      return jar;
+      return [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
     },
     set cookie(v: string) {
-      if (!opts.blockCookieWrites) jar = v;
+      if (opts.blockCookieWrites) return;
+      const [pair, ...rest] = v.split("; ");
+      const at = pair.indexOf("=");
+      if (rest.includes("max-age=0")) jar.delete(pair.slice(0, at));
+      else jar.set(pair.slice(0, at), pair.slice(at + 1));
     },
     addEventListener: (type: string, fn: (e: { target: FakeEl }) => void) => listeners.push({ type, fn }),
   };
+  const asked: string[] = [];
   const sandbox: Record<string, unknown> = {
     document,
     URL,
     URLSearchParams,
+    setTimeout: (fn: () => void, ms: number) => timers.push({ fn, ms }),
     MutationObserver: class {
       constructor(cb: (records: Array<{ addedNodes: FakeEl[] }>) => void) {
         observers.push(cb);
       }
       observe() {}
     },
-    fetch: async () => ({ ok: true, json: async () => ({ referralToken: "fresh_token" }) }),
+    fetch: async (url: string) => {
+      asked.push(url);
+      if (!url.includes("/api/track/discount")) {
+        if (opts.trackStatus) return { ok: false, status: opts.trackStatus, json: async () => null };
+        return { ok: true, status: 200, json: async () => opts.answer ?? { referralToken: "fresh_token" } };
+      }
+      if (!opts.check) throw new Error("offline");
+      if (typeof opts.check === "function") {
+        const reply = opts.check();
+        return { ok: reply.status === 200, status: reply.status, json: async () => reply.body };
+      }
+      return { ok: true, status: 200, json: async () => opts.check };
+    },
   };
-  sandbox.window = { ...sandbox, location: { search: opts.search ?? "", protocol: "https:" } };
+  const window: Record<string, unknown> = {
+    ...sandbox,
+    location: { search: opts.search ?? "", protocol: "https:" },
+  };
+  sandbox.window = window;
   vm.runInNewContext(code, sandbox);
   await new Promise((r) => setTimeout(r, 0));
   const fire = (type: string, target: FakeEl) =>
     listeners.filter((l) => l.type === type).forEach((l) => l.fn({ target }));
   return {
     body,
+    window,
+    asked,
+    cookies: () => new Map(jar),
     click: (target: FakeEl) => fire("click", target),
     // The visitor comes back to this page after following another affiliate
     // link elsewhere, which replaced the cookie.
     returnWith: (cookie: string) => {
-      jar = cookie;
+      load(cookie);
       fire("visibilitychange", rootEl);
     },
+    /** Runs what the script set a timer for, as if that time had passed. */
+    tick: async () => {
+      for (const timer of timers.splice(0)) timer.fn();
+      await new Promise((r) => setTimeout(r, 0));
+    },
+    timers,
     // The cookie changes between page load and a click, with no event between.
     setCookie: (cookie: string) => {
-      jar = cookie;
+      load(cookie);
     },
   };
 }
@@ -508,5 +560,177 @@ describe.skipIf(!hasDatabase)("track.js", () => {
     await runOn(await script(), { cookie: HELD, build: (b) => [link, own].forEach((el) => b.appendChild(el)) });
     expect(new URL(link.href).searchParams.get("client_reference_id")).toBe("xsupaffi_abc");
     expect(own.getAttribute("client-reference-id")).toBe("SUPAFFI_abc");
+  });
+
+  describe("with a discount applied through links", () => {
+    const DISCOUNT = { code: "SARAH20", ref: "promo_123" };
+    const answer = (discount: object | null = DISCOUNT) => ({ referralToken: "fresh_token", ...(discount ? { discount } : {}) });
+    const held = (token: string, discount: object = DISCOUNT) =>
+      `${REFERRAL_COOKIE}=${token}; ${DISCOUNT_COOKIE}=${encodeURIComponent(JSON.stringify({ ...discount, token }))}`;
+    const promo = (link: FakeEl, param = "prefilled_promo_code") => new URL(link.href).searchParams.get(param);
+
+    it("fills in the affiliate's code on a Payment Link, next to the referral", async () => {
+      const link = stripeLink();
+      await runOn(await script(), { search: "?via=sarah", answer: answer(), build: (b) => b.appendChild(link) });
+      expect(promo(link)).toBe("SARAH20");
+      expect(new URL(link.href).searchParams.get("client_reference_id")).toBe(`${REF}fresh_token`);
+    });
+
+    it("fills in discount_code on a Polar checkout link", async () => {
+      const link = new FakeEl("a", { href: "https://buy.polar.sh/polar_cl_abc" });
+      await runOn(await script("POLAR"), { search: "?via=sarah", answer: answer(), build: (b) => b.appendChild(link) });
+      expect(promo(link, "discount_code")).toBe("SARAH20");
+      expect(promo(link)).toBeNull();
+    });
+
+    it("keeps the cookie with the token it came with, and shows the code to the Merchant's own checkout", async () => {
+      const { cookies, window } = await runOn(await script(), { search: "?via=sarah", answer: answer() });
+      expect(JSON.parse(decodeURIComponent(cookies().get(DISCOUNT_COOKIE)!))).toEqual({ ...DISCOUNT, token: "fresh_token" });
+      expect((window.supaffi as { discount: unknown }).discount).toEqual({ code: "SARAH20", ref: "promo_123" });
+    });
+
+    it("keeps a promo code the Merchant put on the link", async () => {
+      const link = stripeLink("https://buy.stripe.com/test_abc?prefilled_promo_code=LAUNCH");
+      await runOn(await script(), { search: "?via=sarah", answer: answer(), build: (b) => b.appendChild(link) });
+      expect(promo(link)).toBe("LAUNCH");
+      // The referral still goes on: the sale is credited through it.
+      expect(new URL(link.href).searchParams.get("client_reference_id")).toBe(`${REF}fresh_token`);
+    });
+
+    it("still fills in the code when the Merchant set their own reference", async () => {
+      const link = stripeLink("https://buy.stripe.com/test_abc?client_reference_id=user_42");
+      await runOn(await script(), { search: "?via=sarah", answer: answer(), build: (b) => b.appendChild(link) });
+      expect(new URL(link.href).searchParams.get("client_reference_id")).toBe("user_42");
+      expect(promo(link)).toBe("SARAH20");
+    });
+
+    it("fills in the held code on a later page with no ?via=, asking nothing", async () => {
+      const link = stripeLink();
+      const { asked } = await runOn(await script(), { cookie: held("held_token"), build: (b) => b.appendChild(link) });
+      expect(promo(link)).toBe("SARAH20");
+      expect(asked).toEqual([]);
+    });
+
+    it("keeps the held code when a new click cannot be recorded", async () => {
+      const link = stripeLink();
+      const { asked } = await runOn(await script(), {
+        search: "?via=someone",
+        trackStatus: 429,
+        cookie: held("held_token"),
+        build: (b) => b.appendChild(link),
+      });
+      expect(promo(link)).toBe("SARAH20");
+      expect(asked.filter((u) => u.includes("/api/track/discount"))).toEqual([]);
+    });
+
+    it("ignores a held code that came with another token", async () => {
+      const link = stripeLink();
+      const cookie = `${REFERRAL_COOKIE}=newer_token; ${held("older_token").split("; ")[1]}`;
+      const { window } = await runOn(await script(), { cookie, build: (b) => b.appendChild(link) });
+      expect(promo(link)).toBeNull();
+      expect((window.supaffi as { discount: unknown }).discount).toBeNull();
+    });
+
+    it("ignores a code cookie that is not one the script wrote", async () => {
+      const code = await script();
+      for (const forged of [
+        { ...DISCOUNT, code: "sarah20" },
+        { ...DISCOUNT, code: "X&prefilled_email=a" },
+        { ...DISCOUNT, ref: "promo 1" },
+        { code: "SARAH20" },
+      ]) {
+        const link = stripeLink();
+        await runOn(code, { cookie: held("held_token", forged), build: (b) => b.appendChild(link) });
+        expect(promo(link)).toBeNull();
+      }
+      const link = stripeLink();
+      await runOn(code, { cookie: `${REFERRAL_COOKIE}=held_token; ${DISCOUNT_COOKIE}=%7Bnot json`, build: (b) => b.appendChild(link) });
+      expect(promo(link)).toBeNull();
+    });
+
+    it("drops the older code when a click carries none", async () => {
+      const link = stripeLink();
+      const { cookies } = await runOn(await script(), {
+        search: "?via=bob",
+        cookie: held("held_token"),
+        answer: answer(null),
+        build: (b) => b.appendChild(link),
+      });
+      expect(promo(link)).toBeNull();
+      expect(cookies().has(DISCOUNT_COOKIE)).toBe(false);
+    });
+
+    it("moves the code to the newer affiliate's when the visitor comes back, and takes it off for one with none", async () => {
+      const link = stripeLink();
+      const own = stripeLink("https://buy.stripe.com/test_own?prefilled_promo_code=LAUNCH");
+      const { returnWith } = await runOn(await script(), {
+        cookie: held("held_token"),
+        build: (b) => [link, own].forEach((el) => b.appendChild(el)),
+      });
+      returnWith(held("newer_token", { ...DISCOUNT, code: "BOB10" }));
+      expect(promo(link)).toBe("BOB10");
+
+      returnWith(`${REFERRAL_COOKIE}=newest_token`);
+      expect(promo(link)).toBeNull();
+      expect(new URL(link.href).searchParams.get("client_reference_id")).toBe(`${REF}newest_token`);
+      expect(promo(own)).toBe("LAUNCH");
+    });
+
+    it("writes nothing when the link already has the current referral and code", async () => {
+      const link = stripeLink(`https://buy.stripe.com/test_abc?client_reference_id=${REF}held_token&prefilled_promo_code=SARAH20`);
+      const before = link.getAttribute("href");
+      const { click } = await runOn(await script(), { cookie: held("held_token"), build: (b) => b.appendChild(link) });
+      click(link);
+      expect(link.getAttribute("href")).toBe(before);
+    });
+
+    it("leaves the buy button and pricing table without a code, which they cannot take", async () => {
+      const button = new FakeEl("stripe-buy-button");
+      await runOn(await script(), { cookie: held("held_token"), build: (b) => b.appendChild(button) });
+      expect([...button.attrs.keys()]).toEqual(["client-reference-id"]);
+    });
+
+    it("tags the links at once while the affiliate's first code is made, then fills it in", async () => {
+      const link = stripeLink();
+      const replies = [{ status: 503 }, { status: 200, body: { discount: DISCOUNT } }];
+      const { asked, tick, cookies } = await runOn(await script(), {
+        search: "?via=sarah",
+        answer: { referralToken: "fresh_token", discountPending: true },
+        check: () => replies.shift()!,
+        build: (b) => b.appendChild(link),
+      });
+      // The referral is on the link before any code exists.
+      expect(new URL(link.href).searchParams.get("client_reference_id")).toBe(`${REF}fresh_token`);
+      expect(promo(link)).toBeNull();
+      expect(asked.filter((u) => u.includes("/api/track/discount"))).toEqual([]);
+
+      await tick();
+      // Not made yet: asked again a moment later.
+      expect(promo(link)).toBeNull();
+      await tick();
+      expect(asked.filter((u) => u.includes("/api/track/discount"))).toEqual([
+        "https://affiliates.acme.test/api/track/discount?token=fresh_token",
+        "https://affiliates.acme.test/api/track/discount?token=fresh_token",
+      ]);
+      expect(promo(link)).toBe("SARAH20");
+      expect(JSON.parse(decodeURIComponent(cookies().get(DISCOUNT_COOKIE)!))).toEqual({ ...DISCOUNT, token: "fresh_token" });
+    });
+
+    it("leaves the links with the referral alone when the code cannot be had", async () => {
+      const link = stripeLink();
+      const { tick } = await runOn(await script(), {
+        search: "?via=sarah",
+        answer: { referralToken: "fresh_token", discountPending: true },
+        build: (b) => b.appendChild(link),
+      });
+      await tick();
+      expect(promo(link)).toBeNull();
+      expect(new URL(link.href).searchParams.get("client_reference_id")).toBe(`${REF}fresh_token`);
+    });
+
+    it("asks nothing of a visitor who holds no discount", async () => {
+      const { asked } = await runOn(await script(), { cookie: HELD });
+      expect(asked).toEqual([]);
+    });
   });
 });
