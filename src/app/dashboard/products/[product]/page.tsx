@@ -22,7 +22,8 @@ import { StatTile } from "@/components/dashboard/StatTile";
 import { Light } from "@/components/dashboard/Light";
 import { TopAffiliates } from "@/components/dashboard/TopAffiliates";
 import { Attention } from "@/components/dashboard/Attention";
-import { ShieldAlert, Wallet } from "lucide-react";
+import { ShieldAlert, UserPlus, Wallet } from "lucide-react";
+import { countWaitingAffiliates } from "@/lib/affiliate";
 import { ActivityChart } from "@/components/charts/ActivityChart";
 import { RangePicker } from "@/components/charts/RangePicker";
 import { CurrencyPicker } from "@/components/charts/CurrencyPicker";
@@ -67,11 +68,12 @@ export default async function ProductOverviewPage({
   }
 
   const window = resolveRange(range, new Date(), merchant.createdAt);
-  const [metrics, top, payable, celebrate] = await Promise.all([
+  const [metrics, top, payable, celebrate, waiting] = await Promise.all([
     getProductMetrics(ownerId, merchant.id, range),
     getTopAffiliates(ownerId, merchant.id, 5, window),
     getPayableGroups(ownerId, merchant.id),
     shouldCelebrateTracking(merchant.id),
+    countWaitingAffiliates(merchant.id),
   ]);
 
   // Commissions, not groups: the Owner pays per affiliate but is counting
@@ -103,6 +105,12 @@ export default async function ProductOverviewPage({
     range === "all" ? undefined : { percent: change(now, before ?? 0), against };
 
   const attention = [
+    waiting > 0 && {
+      icon: UserPlus,
+      title: waiting === 1 ? "1 application waiting" : `${formatCount(waiting)} applications waiting`,
+      detail: "Approve or decline each one",
+      href: `/dashboard/products/${merchant.slug}/affiliates`,
+    },
     toPay > 0 && {
       icon: Wallet,
       title: toPay === 1 ? "1 affiliate to pay" : `${formatCount(toPay)} affiliates to pay`,
@@ -111,11 +119,8 @@ export default async function ProductOverviewPage({
     },
     metrics.flagged > 0 && {
       icon: ShieldAlert,
-      title:
-        metrics.flagged === 1
-          ? "1 commission looks like a self referral"
-          : `${formatCount(metrics.flagged)} commissions look like self referrals`,
-      detail: "Approve each one or confirm the self referral",
+      title: metrics.flagged === 1 ? "1 sale to review" : `${formatCount(metrics.flagged)} sales to review`,
+      detail: "Approve each one or confirm the fraud",
       href: `/dashboard/products/${merchant.slug}/commissions?status=FLAGGED`,
       urgent: true,
     },

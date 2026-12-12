@@ -79,11 +79,15 @@ export async function createAffiliateSignup(
     throw err;
   }
 
+  // An invite is the Owner's yes already, so only a public signup waits.
+  const status = program.approveAffiliates && !invite ? ("PENDING" as const) : undefined;
+
   try {
     await createAffiliate(merchant.id, program.id, {
       name: result.name,
       email: result.email,
       passwordHash,
+      status,
       ...(chosenCode ? { code: chosenCode } : {}),
     });
   } catch (err) {
@@ -108,6 +112,7 @@ export async function createAffiliateSignup(
         name: result.name,
         email: result.email,
         passwordHash,
+        status,
       });
     } else {
       throw err;

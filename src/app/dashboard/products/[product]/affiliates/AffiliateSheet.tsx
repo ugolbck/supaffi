@@ -46,6 +46,7 @@ import {
   turnOffPromoCodeAction,
   type PromoCodeActionError,
 } from "./affiliateActions";
+import { Decision } from "./Decision";
 
 /**
  * Everything about one affiliate, in one place, without leaving the list.
@@ -60,6 +61,7 @@ export type SheetAffiliate = {
   id: string;
   name: string | null;
   email: string;
+  status: "PENDING" | "ACTIVE" | "DECLINED";
   joinedAt: string;
   programId: string;
   programName: string;
@@ -126,6 +128,16 @@ export function AffiliateSheet({
         </SheetHeader>
 
         <div className="flex flex-col gap-6 px-4 pb-4">
+          {affiliate.status !== "ACTIVE" && (
+            <div className="flex flex-col gap-3 rounded-(--radius) border border-status-warning/30 bg-status-warning-bg px-4 py-3.5">
+              <p className="text-sm font-medium text-neutral-900">
+                {affiliate.status === "PENDING"
+                  ? "Waiting for your approval. Their link records nothing until then."
+                  : "You declined this application."}
+              </p>
+              <Decision product={product} affiliateId={affiliate.id} status={affiliate.status} />
+            </div>
+          )}
           <Field title="Program">
             {/* Saved on pick: one choice, nothing else to fill in first. */}
             <Select

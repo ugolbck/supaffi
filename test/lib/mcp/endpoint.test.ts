@@ -148,7 +148,9 @@ describe("the MCP endpoint", () => {
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
         "add_promo_code",
+        "approve_affiliate",
         "approve_flagged_commission",
+        "decline_affiliate",
         "confirm_self_referral",
         "create_affiliate_link",
         "create_program",

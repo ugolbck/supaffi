@@ -11,6 +11,7 @@ import { referredEarningOn } from "@/lib/payments/stripe/referredEarning";
 import { storableReferredShare } from "@/lib/worker/referredShare";
 import { checkPaymentMethodOverlap, resolveInvoiceFingerprint } from "@/lib/payments/stripe/selfReferral";
 import { checkSelfReferralEmail } from "@/lib/worker/selfReferral";
+import { heldSaleReason } from "@/lib/worker/heldSale";
 import { isUniqueConstraintError } from "@/lib/prismaErrors";
 import { claimFirstPayment } from "@/lib/worker/referredSubscription";
 import { findReferredSubscription, idOf, subscriptionIdOf } from "@/lib/payments/stripe/subscriptions";
@@ -149,6 +150,8 @@ export async function handleInvoicePaid(merchant: Merchant, invoice: Stripe.Invo
     const fingerprint = await resolveInvoiceFingerprint(stripe, invoice.id);
     flagReason = await checkPaymentMethodOverlap(stripe, affiliate, fingerprint, stripeCustomerId);
   }
+  // A free trial's first paid invoice is its referral's first sale.
+  flagReason ??= await heldSaleReason(merchant.id, affiliate, click.id, invoice.customer_email);
 
   // A refund or a dispute made before this event was processed is read back
   // from the charge now and folded into the row, see paymentState.ts.

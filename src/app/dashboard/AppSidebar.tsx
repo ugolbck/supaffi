@@ -48,6 +48,8 @@ export type Counts = {
   flagged: number;
   /** Payouts ready: one per affiliate and currency. */
   payouts: number;
+  /** Applications waiting for approval. */
+  waiting: number;
   tracking: "not-started" | "awaiting-sale" | "verified";
 };
 
@@ -94,7 +96,7 @@ export function AppSidebar({
             href: `${base}/affiliates`,
             icon: Users,
             label: "Affiliates",
-            badge: null,
+            badge: activeCounts.waiting || null,
           },
           {
             href: `${base}/programs`,

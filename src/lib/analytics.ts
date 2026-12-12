@@ -451,7 +451,7 @@ export async function getProductMetrics(
         _sum: { saleAmount: true },
       }),
       db.affiliate.findMany({
-        where: { merchantId, createdAt: { gte: since, lte: window.until } },
+        where: { merchantId, status: "ACTIVE", createdAt: { gte: since, lte: window.until } },
         select: { createdAt: true },
       }),
       // Not windowed: a flagged commission stays the Owner's problem however

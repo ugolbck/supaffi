@@ -4,7 +4,8 @@ import { notifyCommission } from "@/lib/notify";
 
 /**
  * Writes a commission unless the Owner has confirmed its referral as a self
- * referral, checked again at the moment of writing.
+ * referral, or its affiliate is not active, checked again at the moment of
+ * writing.
  *
  * The handlers check the click when an event starts, then spend seconds on
  * Stripe reads before they write. A confirmation landing in that window voided
@@ -24,6 +25,11 @@ export async function createCommissionUnlessSelfReferral(args: {
     const [click] = await tx.$queryRaw<{ fraudConfirmedAt: Date | null }[]>`
       SELECT "fraudConfirmedAt" FROM "Click" WHERE id = ${args.data.clickId} FOR SHARE`;
     if (!click || click.fraudConfirmedAt !== null) return false;
+    // Only an active affiliate earns. One waiting for approval or declined
+    // has no click to earn through, so this is the last line, not the first.
+    const [affiliate] = await tx.$queryRaw<{ status: string }[]>`
+      SELECT status::text AS status FROM "Affiliate" WHERE id = ${args.data.affiliateId} FOR SHARE`;
+    if (affiliate?.status !== "ACTIVE") return false;
     const created = await tx.commission.create({ ...args, select: { id: true } });
     await notifyCommission(tx, created.id);
     return true;

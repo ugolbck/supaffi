@@ -3,8 +3,8 @@ import { assertOwnsMerchant } from "@/lib/ownership";
 import { VISITOR_CLICK } from "@/lib/referral";
 import { generateLinkCode } from "@/lib/referralCode";
 import { isCodeRetiredByAnother, lockLinkCodes } from "@/lib/affiliateLink";
-import { notifyAffiliateJoined } from "@/lib/notify";
-import { Prisma } from "@prisma/client";
+import { notifyAffiliateDecided, notifyAffiliateJoined } from "@/lib/notify";
+import { Prisma, type AffiliateStatus } from "@prisma/client";
 import type { CurrencyTotal } from "@/lib/analytics";
 import type { CommissionStatus } from "@/lib/commission";
 
@@ -25,6 +25,11 @@ export type CreateAffiliateInput = {
   code?: string;
   /** Argon2id hash of the password chosen at signup. */
   passwordHash?: string;
+  /**
+   * PENDING for a public signup to a program that approves new affiliates.
+   * Everyone else starts active.
+   */
+  status?: "PENDING";
 };
 
 function normalizeEmail(email: string): string {
@@ -36,6 +41,11 @@ function normalizeEmail(email: string): string {
 // this takes no ownerId and does no ownership check of its own.
 export async function countAffiliatesForMerchant(merchantId: string): Promise<number> {
   return db.affiliate.count({ where: { merchantId } });
+}
+
+/** Applications waiting for the Owner's answer, for the sidebar badge and the overview. */
+export async function countWaitingAffiliates(merchantId: string): Promise<number> {
+  return db.affiliate.count({ where: { merchantId, status: "PENDING" } });
 }
 
 export async function createAffiliate(
@@ -68,6 +78,7 @@ export async function createAffiliate(
         email,
         name: input.name,
         passwordHash: input.passwordHash,
+        ...(input.status ? { status: input.status } : {}),
         links: { create: { code, isPrimary: true } },
       },
       select: { id: true, email: true },
@@ -323,6 +334,33 @@ export async function updateAffiliate(
   if (result.count === 0) throw new Error("Affiliate not found");
 }
 
+/**
+ * The Owner's answer to an application. Approving works on a waiting or a
+ * declined affiliate, so a decline can be taken back; declining works on a
+ * waiting one only, since an active affiliate already has clicks and
+ * commissions that a decline would strand. The status is checked in the write,
+ * so two answers at once cannot both land. Answers false when there was
+ * nothing to answer.
+ */
+export async function decideAffiliate(
+  ownerId: string,
+  merchantId: string,
+  affiliateId: string,
+  decision: "approve" | "decline"
+): Promise<boolean> {
+  await assertOwnsMerchant(ownerId, merchantId);
+  const from: AffiliateStatus[] = decision === "approve" ? ["PENDING", "DECLINED"] : ["PENDING"];
+  return db.$transaction(async (tx) => {
+    const { count } = await tx.affiliate.updateMany({
+      where: { id: affiliateId, merchantId, merchant: { ownerId }, status: { in: from } },
+      data: { status: decision === "approve" ? "ACTIVE" : "DECLINED" },
+    });
+    if (count === 0) return false;
+    await notifyAffiliateDecided(tx, affiliateId, decision);
+    return true;
+  });
+}
+
 export type AffiliatePaymentGroup = {
   /** The moment the Owner pressed Mark paid. */
   paidAt: Date;
@@ -367,6 +405,8 @@ export type AffiliateListFilters = {
   programId: string | null;
   /** Matches a name, an email or a referral code. */
   query: string | null;
+  /** True lists declined applications only. Otherwise they are left out. */
+  declined?: boolean;
 };
 
 export type AffiliateListRow = {
@@ -376,6 +416,7 @@ export type AffiliateListRow = {
   referralCode: string;
   /** The primary link's destination, for building the referral URL with `linkUrl()`. */
   destinationPath: string | null;
+  status: AffiliateStatus;
   programId: string;
   programName: string;
   programSlug: string;
@@ -416,6 +457,7 @@ export async function listAffiliatesForMerchant(
   const where = {
     merchantId,
     merchant: { ownerId },
+    status: filters.declined ? ("DECLINED" as const) : { in: ["PENDING", "ACTIVE"] as AffiliateStatus[] },
     ...(filters.programId ? { programId: filters.programId } : {}),
     ...(query
       ? {
@@ -437,6 +479,7 @@ export async function listAffiliatesForMerchant(
         name: true,
         email: true,
         links: { where: { isPrimary: true }, select: { code: true, destinationPath: true } },
+        status: true,
         customCommissionRate: true,
         createdAt: true,
         program: {
@@ -448,7 +491,9 @@ export async function listAffiliatesForMerchant(
       // every affiliate before paging any of them; a count is one indexed
       // join. It counts every commission, voided ones too, since a relation
       // count cannot be filtered: close to the Sales column, not equal to it.
-      orderBy: [{ commissions: { _count: "desc" } }, { createdAt: "desc" }],
+      // Applications waiting for an answer come first: the status enum is
+      // declared PENDING before ACTIVE.
+      orderBy: [{ status: "asc" }, { commissions: { _count: "desc" } }, { createdAt: "desc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
@@ -507,6 +552,7 @@ export async function listAffiliatesForMerchant(
       email: a.email,
       referralCode: a.links[0]?.code ?? "",
       destinationPath: a.links[0]?.destinationPath ?? null,
+      status: a.status,
       programId: a.program.id,
       programName: a.program.name,
       programSlug: a.program.slug,
@@ -523,7 +569,11 @@ export async function listAffiliatesForMerchant(
 }
 
 export type AffiliateSignals = {
+  /** Active affiliates. Applications are counted apart. */
   total: number;
+  /** Applications waiting for the Owner's answer. */
+  waiting: number;
+  declined: number;
   /** At least one commission that has not been voided. */
   earning: number;
   joinedThisMonth: number;
@@ -539,16 +589,18 @@ export async function getAffiliateSignals(
   monthStart.setUTCDate(1);
   monthStart.setUTCHours(0, 0, 0, 0);
 
-  const scope = { merchantId, merchant: { ownerId } };
-  const [total, earning, joinedThisMonth] = await Promise.all([
+  const scope = { merchantId, merchant: { ownerId }, status: "ACTIVE" as const };
+  const [total, waiting, declined, earning, joinedThisMonth] = await Promise.all([
     db.affiliate.count({ where: scope }),
+    db.affiliate.count({ where: { ...scope, status: "PENDING" } }),
+    db.affiliate.count({ where: { ...scope, status: "DECLINED" } }),
     db.affiliate.count({
       where: { ...scope, commissions: { some: { status: { not: "VOIDED" } } } },
     }),
     db.affiliate.count({ where: { ...scope, createdAt: { gte: monthStart } } }),
   ]);
 
-  return { total, earning, joinedThisMonth };
+  return { total, waiting, declined, earning, joinedThisMonth };
 }
 
 export type AffiliateDetailCommission = {
@@ -659,6 +711,7 @@ export async function findOwnedAffiliate(
   id: string;
   name: string | null;
   email: string;
+  status: AffiliateStatus;
   programId: string;
   customCommissionRate: string | null;
   hasPassword: boolean;
@@ -671,6 +724,7 @@ export async function findOwnedAffiliate(
       id: true,
       name: true,
       email: true,
+      status: true,
       programId: true,
       customCommissionRate: true,
       passwordHash: true,
@@ -717,6 +771,7 @@ export async function listQuietAffiliates(
   const where = {
     merchantId,
     merchant: { ownerId },
+    status: "ACTIVE",
     createdAt: { lt: since },
     clicks: { none: { ...VISITOR_CLICK, createdAt: { gte: since } } },
     commissions: { none: { createdAt: { gte: since } } },

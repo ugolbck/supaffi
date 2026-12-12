@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/app/requireOwner";
-import { updateAffiliate } from "@/lib/affiliate";
+import { decideAffiliate, updateAffiliate } from "@/lib/affiliate";
 import { validCustomRate } from "@/lib/affiliateInput";
 import { inviteToProgram } from "@/lib/programInvite";
 import { createAffiliateResetLink } from "@/lib/affiliatePassword";
@@ -114,4 +114,18 @@ export async function inviteAction(
 ): Promise<{ error: string } | { email: string; url: string; emailed: boolean }> {
   const ownerId = await requireOwner();
   return inviteToProgram(ownerId, product.id, String(input.programId ?? ""), String(input.email ?? ""));
+}
+
+/**
+ * The Owner's answer to an application, from the list or the sheet. The
+ * sidebar badge counts applications, so the layout is refreshed too.
+ */
+export async function decideAffiliateAction(
+  product: { id: string; slug: string },
+  affiliateId: string,
+  decision: "approve" | "decline"
+): Promise<void> {
+  const ownerId = await requireOwner();
+  await decideAffiliate(ownerId, product.id, affiliateId, decision === "decline" ? "decline" : "approve");
+  revalidatePath("/dashboard", "layout");
 }

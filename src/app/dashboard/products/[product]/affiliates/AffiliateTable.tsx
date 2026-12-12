@@ -11,6 +11,8 @@ import {
 } from "@/components/ui/table";
 import { EmptyState } from "@/components/dashboard/EmptyState";
 import { ClearFiltersButton } from "@/components/dashboard/ClearFiltersButton";
+import { Badge } from "@/components/ui/badge";
+import { Decision } from "./Decision";
 
 /**
  * The list. A row is a link to `?affiliate=<id>` with the current filters kept,
@@ -24,6 +26,8 @@ export type AffiliateRowView = {
   name: string | null;
   email: string;
   referralCode: string;
+  /** An application waiting for an answer, or declined, has no figures yet. */
+  status: "PENDING" | "ACTIVE" | "DECLINED";
   programName: string;
   clicks: number;
   conversions: number;
@@ -49,8 +53,10 @@ export function AffiliateTable({
   selectedId,
   filtered,
   emptyAction,
+  product,
 }: {
   rows: AffiliateRowView[];
+  product: { id: string; slug: string };
   /** The affiliate the sheet is open on, if any. */
   selectedId: string | null;
   /** Whether a filter is narrowing the view, which changes what empty means. */
@@ -105,7 +111,11 @@ export function AffiliateTable({
                 href={row.href}
                 className="flex min-w-0 cursor-pointer flex-col after:absolute after:inset-0"
               >
-                <span className="truncate font-medium">{row.name ?? row.email}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-medium">{row.name ?? row.email}</span>
+                  {row.status === "PENDING" && <Badge className="bg-status-warning-bg text-status-warning">Waiting</Badge>}
+                  {row.status === "DECLINED" && <Badge variant="outline">Declined</Badge>}
+                </span>
                 {row.name && (
                   <span className="truncate text-xs text-muted-foreground">{row.email}</span>
                 )}
@@ -119,6 +129,16 @@ export function AffiliateTable({
             <TableCell className="max-w-32">
               <span className="block truncate text-sm">{row.programName}</span>
             </TableCell>
+            {row.status !== "ACTIVE" ? (
+              <TableCell colSpan={6}>
+                {/* Above the row's link overlay, so the buttons take the click. */}
+                <div className="relative z-10 flex items-center justify-end gap-3">
+                  <span className="text-sm text-muted-foreground">Applied {row.joined}</span>
+                  <Decision product={product} affiliateId={row.id} status={row.status} />
+                </div>
+              </TableCell>
+            ) : (
+            <>
             <TableCell className="text-right tabular-nums">{row.clicks}</TableCell>
             <TableCell className="text-right tabular-nums">{row.conversions}</TableCell>
             <TableCell className="text-right whitespace-nowrap tabular-nums">
@@ -139,6 +159,8 @@ export function AffiliateTable({
             <TableCell className="text-right text-sm whitespace-nowrap text-muted-foreground tabular-nums">
               {row.joined}
             </TableCell>
+            </>
+            )}
           </TableRow>
         ))}
       </TableBody>

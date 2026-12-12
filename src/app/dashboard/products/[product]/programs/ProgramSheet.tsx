@@ -18,6 +18,7 @@ export function ProgramSheet({
   action,
   initial,
   signupOpen,
+  approveAffiliates,
   discount,
   listHref,
 }: {
@@ -25,6 +26,7 @@ export function ProgramSheet({
   action: Action;
   initial?: ProgramFormValues;
   signupOpen: boolean;
+  approveAffiliates?: boolean;
   discount?: DiscountField;
   listHref: string;
 }) {
@@ -42,7 +44,7 @@ export function ProgramSheet({
           <SheetTitle className="truncate">{title}</SheetTitle>
         </SheetHeader>
         <div className="px-4 pb-6">
-          <TermsForm action={action} initial={initial} signupOpen={signupOpen} askMinimum discount={discount} submitLabel={initial ? "Save" : "Create program"} />
+          <TermsForm action={action} initial={initial} signupOpen={signupOpen} approveAffiliates={approveAffiliates} askMinimum discount={discount} submitLabel={initial ? "Save" : "Create program"} />
         </div>
       </SheetContent>
     </Sheet>

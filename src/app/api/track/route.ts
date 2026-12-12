@@ -56,14 +56,16 @@ export async function GET(req: NextRequest) {
         select: {
           id: true,
           merchantId: true,
+          status: true,
           program: { select: { id: true, attributionWindowDays: true } },
         },
       },
     },
   });
   // The code is globally unique, so a code belonging to another Merchant
-  // resolves but must not attribute here.
-  if (!link || link.affiliate.merchantId !== merchant.id) {
+  // resolves but must not attribute here. An affiliate waiting for approval,
+  // or declined, has a link that records nothing.
+  if (!link || link.affiliate.merchantId !== merchant.id || link.affiliate.status !== "ACTIVE") {
     return new NextResponse(null, { status: 404 });
   }
 

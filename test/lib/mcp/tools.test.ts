@@ -209,6 +209,18 @@ describe("MCP tools", () => {
       expect((await call(mcp, "set_affiliate_rate", { product: "a-shop", affiliate: a.affiliate.id, commissionRatePercent: 0 })).error).toMatch(/greater than 0/);
     });
 
+    it("approve_affiliate and decline_affiliate answer applications only, as the dashboard does", async () => {
+      await db.affiliate.update({ where: { id: a.affiliate.id }, data: { status: "PENDING" } });
+      const listed = (await call(mcp, "list_affiliates", { product: "a-shop" })).data.affiliates;
+      expect(listed[0]).toMatchObject({ id: a.affiliate.id, status: "PENDING" });
+      expect((await call(other, "approve_affiliate", { product: "b-shop", affiliate: a.affiliate.id })).error).toMatch(/Affiliate not found/);
+
+      expect((await call(mcp, "decline_affiliate", { product: "a-shop", affiliate: a.affiliate.id })).data.status).toBe("DECLINED");
+      expect((await call(mcp, "approve_affiliate", { product: "a-shop", affiliate: a.affiliate.id })).data.status).toBe("ACTIVE");
+      expect((await call(mcp, "decline_affiliate", { product: "a-shop", affiliate: a.affiliate.id })).error).toMatch(/Only an application/);
+      expect((await call(mcp, "approve_affiliate", { product: "a-shop", affiliate: a.affiliate.id })).error).toMatch(/already active/);
+    });
+
     it("create_affiliate_link validates the code and path", async () => {
       const { data } = await call(mcp, "create_affiliate_link", { product: "a-shop", affiliate: a.affiliate.id, code: "alice-pricing", destinationPath: "/pricing" });
       expect(data.url).toBe("https://a.example.com/pricing?via=alice-pricing");
