@@ -16,6 +16,8 @@ import { claimFirstPayment } from "@/lib/worker/referredSubscription";
 import { findReferredSubscription, idOf, subscriptionIdOf } from "@/lib/payments/stripe/subscriptions";
 import { referralStillEarns } from "@/lib/worker/referralDuration";
 import { createCommissionUnlessSelfReferral } from "@/lib/worker/recordCommission";
+import { commissionBase } from "@/lib/worker/commissionBase";
+import { stripePaymentFee } from "@/lib/payments/stripe/paymentFee";
 
 // A renewal or a plan change is revenue of the subscription the referral
 // bought. Every other billing reason earns nothing: manual, quote_accept and
@@ -137,7 +139,14 @@ export async function handleInvoicePaid(merchant: Merchant, invoice: Stripe.Invo
 
   const affiliate = click.affiliate;
   const rate = commissionRateFor(affiliate, program);
-  const amount = computeCommissionAmount(baseMinor, invoice.currency, rate);
+  // A program after fees earns on the renewal minus Stripe's fee on its payment.
+  const base = commissionBase({
+    saleMinor: baseMinor,
+    currency: invoice.currency,
+    afterFees: program.afterFees,
+    fee: program.afterFees && baseMinor > 0 ? await stripePaymentFee(stripe, await paymentIntentForInvoice(stripe, invoice.id), invoice.currency) : null,
+  });
+  const amount = computeCommissionAmount(base.baseMinor, invoice.currency, rate);
   // A renewal covered by credit balance or discounted to nothing used to
   // leave a 0.00 row in both ledgers.
   if (amount.lte(0)) return;
@@ -171,6 +180,7 @@ export async function handleInvoicePaid(merchant: Merchant, invoice: Stripe.Invo
         paymentRef: invoice.id,
         currency: invoice.currency,
         saleAmount: saleAmountFor(baseMinor, invoice.currency),
+        ...base.fields,
         livemode: invoice.livemode,
         payableAt: computePayableAt(program),
         flagReason,

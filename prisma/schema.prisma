@@ -181,6 +181,9 @@ model Program {
   // before it is offered for payment, in that currency's major units. Below
   // it the balance carries over. Null: no minimum.
   minimumPayout            Decimal?               @db.Decimal(18, 2)
+  // Commissions are earned on the sale minus the payment provider's fee, as
+  // the provider reports it on each payment (src/lib/worker/commissionBase.ts).
+  afterFees                Boolean                @default(false)
 
   affiliates Affiliate[]
   clicks     Click[]
@@ -455,6 +458,18 @@ model Commission {
   // this commission first. Null for checkout rows and rows written before
   // this existed, which keep the whole-charge proration they always used.
   referredChargeMinor BigInt?
+
+  // Whether the program took the payment provider's fee off this sale's base
+  // when the commission was written (src/lib/worker/commissionBase.ts). False
+  // on every row written before the setting existed.
+  afterFees   Boolean  @default(false)
+  // The fee the provider reported for the whole payment, major units, in the
+  // sale's currency. Null when not asked for, or not reported or readable.
+  paymentFee  Decimal? @db.Decimal(18, 2)
+  // The part of that fee taken off this commission's base: the commission was
+  // computed on saleAmount minus this. Null when no fee was taken off, which
+  // with afterFees means the sale earned on its full amount.
+  feeTakenOff Decimal? @db.Decimal(18, 2)
 
   // False for a sale made in the payment provider's test mode (Stripe's
   // livemode, a Polar sandbox). Rows written before this existed are true.

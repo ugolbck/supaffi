@@ -10,6 +10,7 @@ Have a request? [Open an issue](https://github.com/ugolbck/supaffi/issues).
 
 | Feature | What you get |
 | --- | --- |
+| **Commissions after fees** | An option per program to pay commissions on the sale minus the payment provider's fee. |
 | **Referrals keep their program's terms** | Move an affiliate to another program and the customers they already brought keep earning on the old program's terms. |
 | **Forms that work with password managers** | Your password manager saves new passwords to the right account, on both the owner and affiliate side. |
 | **Polar** | Sell through Polar, a merchant of record that handles your sales tax. Pick it when you add a product. Promo codes work there too. |
@@ -30,7 +31,6 @@ Have a request? [Open an issue](https://github.com/ugolbck/supaffi/issues).
 
 | Feature | What you get |
 | --- | --- |
-| **Commissions after fees** | An option per program to pay commissions on the sale minus the payment provider's fee. |
 | **Applications and sales review** | Approve new affiliates before they go live, and hold sales that look like fraud until you review them. |
 | **Claude and ChatGPT connection** | Ask about your program and manage it from your AI assistant, through MCP. |
 | **Fixed and tiered rewards** | A flat amount per sale or signup, and a higher rate past a sales volume. |

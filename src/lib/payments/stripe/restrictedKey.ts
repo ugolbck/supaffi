@@ -23,6 +23,16 @@ export type KeyPermission = {
 // the worker's twenty attempts (claim.ts); after that the event is marked
 // FAILED and the sale does not earn.
 export const KEY_PERMISSIONS = [
+  // Balance arrived with commissions after fees, to read Stripe's fee on a
+  // sale's payment ("GET /v1/balance_transactions/{id} | balance_read", Stripe
+  // docs, keys/permissions-reference.md). Only a program after fees reads it;
+  // a key without it earns on the full sale and the program form says so.
+  {
+    token: "rak_balance_read",
+    access: "Read",
+    row: "Balance",
+    why: "reads Stripe's fee on a sale, for programs that pay after fees",
+  },
   {
     token: "rak_charge_read",
     access: "Read",

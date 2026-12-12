@@ -67,6 +67,12 @@ export type PaymentProviderAdapter = {
 
   /** Promo codes, for a provider whose discounts can carry one per affiliate. */
   promoCodes?: PromoCodeAdapter;
+
+  /**
+   * Whether the key can read the fees a program after fees takes off, for the
+   * program form. Left out by a provider whose fee arrives on the sale itself.
+   */
+  feeAccess?(merchant: PromoMerchant): Promise<{ ok: true } | PromoFailure>;
 };
 
 /** What a promo code call needs of the product: its credentials. */

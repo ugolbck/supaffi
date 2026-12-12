@@ -188,6 +188,7 @@ export default async function CommissionsPage({
     createdLabel: formatDate(row.createdAt),
     stateLabel: stateLabel(row, shortfalls),
     sale: row.saleAmount ? formatMoney(row.saleAmount, row.currency) : null,
+    earnedOn: earnedOnText(row),
     href: hrefWith({ commission: row.id }),
   }));
 
@@ -207,6 +208,7 @@ export default async function CommissionsPage({
             ? formatMoney(selected.grossAmount, selected.currency)
             : null,
         sale: selected.saleAmount ? formatMoney(selected.saleAmount, selected.currency) : null,
+        earnedOn: earnedOnText(selected),
         // Paid from the affiliate's row on Payouts, on the tab it waits on.
         payHref:
           selected.status === "PAYABLE"
@@ -313,4 +315,15 @@ export default async function CommissionsPage({
       )}
     </Page>
   );
+}
+
+/**
+ * What the commission was computed on, when its program takes off payment
+ * fees: "$96.80 after a $3.20 fee", or the whole sale when no fee was
+ * reported. Null for a program that does not.
+ */
+function earnedOnText(row: CommissionRow): string | null {
+  if (!row.afterFees) return null;
+  const base = formatMoney(row.afterFees.base, row.currency);
+  return row.afterFees.fee ? `${base} after a ${formatMoney(row.afterFees.fee, row.currency)} fee` : `${base}, no fee was reported`;
 }

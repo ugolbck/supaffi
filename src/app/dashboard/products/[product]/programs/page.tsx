@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import type { CommissionDurationType } from "@prisma/client";
 import { requireOwner } from "@/app/requireOwner";
 import { getMerchantForOwnerBySlug } from "@/lib/merchant";
-import { couponsForProgramForm, listProgramsForMerchant, stripeTestMode } from "@/lib/program";
+import { couponsForProgramForm, feeAccessForProgramForm, listProgramsForMerchant, stripeTestMode } from "@/lib/program";
 import type { ProgramFormValues } from "@/lib/programValidation";
 import { signupLinkFor } from "@/lib/url";
 import { polarDashboardUrl } from "@/lib/payments/polar/webhookEvents";
@@ -35,6 +35,7 @@ type Program = {
   discountRef: string | null;
   discountLabel: string | null;
   linkDiscount: boolean;
+  afterFees: boolean;
   minimumPayout: string | null;
   affiliateCount: number;
 };
@@ -83,7 +84,12 @@ export default async function ProgramsPage({
   // An id that names nothing opens nothing, rather than an empty form.
   const editing = query.edit ? programs.find((p) => p.id === query.edit) ?? null : null;
   // Asked of Stripe only while a form is open, never for the list itself.
-  const coupons = query.new || editing ? await couponsForProgramForm(ownerId, merchant.id) : null;
+  const formOpen = Boolean(query.new || editing);
+  const [coupons, feeAccess] = formOpen
+    ? await Promise.all([couponsForProgramForm(ownerId, merchant.id), feeAccessForProgramForm(ownerId, merchant.id)])
+    : [null, null];
+  const replaceKeyHref = `/dashboard/products/${merchant.slug}/settings?replace=payment-key`;
+  const feesFor = (p: Program | null) => ({ afterFees: p?.afterFees ?? false, access: feeAccess, replaceKeyHref });
   const stripeTest = coupons && merchant.paymentProvider === "STRIPE" ? await stripeTestMode(ownerId, merchant.id) : false;
   const discountFor = (p: Program | null) =>
     coupons
@@ -91,7 +97,7 @@ export default async function ProgramsPage({
           coupons,
           value: p?.discountRef ?? null,
           linkDiscount: p?.linkDiscount ?? false,
-          replaceKeyHref: `/dashboard/products/${merchant.slug}/settings?replace=payment-key`,
+          replaceKeyHref,
           create:
             merchant.paymentProvider === "POLAR"
               ? { href: polarDashboardUrl(merchant.paymentSandbox), label: "Open Polar" }
@@ -139,6 +145,7 @@ export default async function ProgramsPage({
           action={createProgramAction.bind(null, productRef)}
           signupOpen
           discount={discountFor(null)}
+          fees={feesFor(null)}
           listHref={base}
         />
       )}
@@ -149,6 +156,7 @@ export default async function ProgramsPage({
           initial={toFormValues(editing)}
           signupOpen={editing.signupOpen}
           discount={discountFor(editing)}
+          fees={feesFor(editing)}
           listHref={base}
         />
       )}

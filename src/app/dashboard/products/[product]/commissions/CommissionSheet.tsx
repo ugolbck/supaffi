@@ -68,6 +68,8 @@ export type SheetCommission = {
   reference: { provider: string; href: string | null } | null;
   /** What the customer paid, with its currency. */
   sale?: string | null;
+  /** What the commission was computed on, when its program takes off payment fees. */
+  earnedOn?: string | null;
   /** This affiliate's row on Payouts, for a payable commission. */
   payHref?: string | null;
   /** A refund adjustment row an older version wrote. It has no referral to confirm. */
@@ -270,6 +272,11 @@ export function CommissionSheet({
                     Open in {commission.reference.provider}
                   </a>
                 )}
+              </Line>
+            )}
+            {commission.earnedOn && (
+              <Line label="Earned on">
+                <span className="tabular-nums">{commission.earnedOn}</span>
               </Line>
             )}
             {commission.clickLabel && <Line label="Clicked">{commission.clickLabel}</Line>}

@@ -14,7 +14,8 @@ import {
   referredSubscriptionFor,
 } from "@/lib/worker/referredSubscription";
 import { checkSelfReferralEmail } from "@/lib/worker/selfReferral";
-import { hasPolarExclusionFlag, polarPaidAmount, type PolarOrder } from "@/lib/payments/polar/types";
+import { hasPolarExclusionFlag, polarPaidAmount, polarReportedFee, type PolarOrder } from "@/lib/payments/polar/types";
+import { commissionBase } from "@/lib/worker/commissionBase";
 
 // A checkout's own order. A trial's start arrives here too, as a paid order of
 // nothing, so it records the subscription and earns nothing until money moves.
@@ -115,10 +116,16 @@ async function earn(merchant: Merchant, click: ReferralClick, order: PolarOrder,
   if (hasPolarExclusionFlag(order.metadata, order.subscription?.metadata, order.customer?.metadata)) return;
 
   // Earned on what the customer paid, after the discount and any credit from
-  // their balance, before tax. Polar's own fee is not taken off, as Stripe's
-  // is not.
+  // their balance, before tax. A program after fees takes off Polar's fee when
+  // the order reports one.
   const baseMinor = polarPaidAmount(order);
-  const amount = computeCommissionAmount(baseMinor, order.currency, rate);
+  const base = commissionBase({
+    saleMinor: baseMinor,
+    currency: order.currency,
+    afterFees: program.afterFees,
+    fee: program.afterFees ? polarReportedFee(order) : null,
+  });
+  const amount = computeCommissionAmount(base.baseMinor, order.currency, rate);
   if (amount.lte(0)) return;
 
   const flagReason = checkSelfReferralEmail(affiliate, order.customer?.email ?? null);
@@ -136,6 +143,7 @@ async function earn(merchant: Merchant, click: ReferralClick, order: PolarOrder,
         paymentRef: order.id,
         currency: order.currency,
         saleAmount: saleAmountFor(baseMinor, order.currency),
+        ...base.fields,
         livemode: !merchant.paymentSandbox,
         payableAt: computePayableAt(program),
         flagReason,

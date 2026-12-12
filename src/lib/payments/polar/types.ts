@@ -17,6 +17,16 @@ export type PolarOrder = {
   applied_balance_amount?: number;
   /** Cumulative, before tax. */
   refunded_amount: number;
+  /** After discounts and taxes. */
+  total_amount?: number;
+  /**
+   * Polar's fee on the order, in platform_fee_currency, which is the
+   * organization's settlement currency, not necessarily the order's. Polar
+   * computes it in a background job after the order is paid, so order.paid
+   * usually carries 0 (server/polar/order/service.py, create_order_balance).
+   */
+  platform_fee_amount?: number;
+  platform_fee_currency?: string | null;
   currency: string;
   subscription_id: string | null;
   product_id: string | null;
@@ -39,6 +49,27 @@ export type PolarEvent = { type: string; data: unknown };
  */
 export function polarPaidAmount(order: PolarOrder): number {
   return Math.max(0, order.net_amount + (order.applied_balance_amount ?? 0));
+}
+
+/**
+ * Polar's fee on an order, when the order carries one in its own currency.
+ *
+ * The Order schema has "platform_fee_amount: Platform fee amount in cents" and
+ * "platform_fee_currency: Currency of the platform fee" (polar.sh/docs,
+ * api-reference/orders/get, and the order.paid webhook). Polar sets them when
+ * it books the order's balance, a low priority job queued once the order is
+ * paid, in the organization's settlement currency
+ * (server/polar/order/service.py, create_order_balance). So an order.paid
+ * payload usually reports 0, which is read as no fee reported, and a fee in
+ * another currency is never converted. The fee is charged on what the customer
+ * paid, tax included.
+ */
+export function polarReportedFee(order: PolarOrder): { feeMinor: number; chargeMinor: number } | null {
+  const fee = order.platform_fee_amount ?? 0;
+  if (fee <= 0 || order.platform_fee_currency?.toLowerCase() !== order.currency.toLowerCase()) return null;
+  const paid = polarPaidAmount(order);
+  const charged = (order.total_amount ?? paid) + (order.applied_balance_amount ?? 0);
+  return { feeMinor: fee, chargeMinor: Math.max(paid, charged) };
 }
 
 /** The exclusion flag (CONTEXT.md), wherever the owner set it. */

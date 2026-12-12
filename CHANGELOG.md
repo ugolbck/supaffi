@@ -8,6 +8,18 @@ below is not decoration.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- Commissions after fees. A program can earn on the sale minus the payment
+  provider's fee, with After payment fees on its form. Off by default. The fee
+  is read on each payment, in the sale's currency, and a commission shows what
+  it was computed on. A sale whose fee is not reported, or is in another
+  currency, earns on its full amount and says so. On Stripe it needs a key
+  that can read Balance, and the form says when yours cannot. Assistants can
+  read and change the setting through MCP.
+
 ## 0.12.0
 
 ### Added

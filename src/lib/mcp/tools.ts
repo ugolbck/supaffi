@@ -107,6 +107,7 @@ function commissionView(row: CommissionRow, now: Date) {
     amount: row.amount,
     currency: row.currency,
     saleAmount: row.saleAmount,
+    earnedOnAfterFees: row.afterFees && { amount: row.afterFees.base, feeTakenOff: row.afterFees.fee },
     amountBeforeRefund: row.grossAmount,
     createdAt: row.createdAt,
     payableAt: row.payableAt,
@@ -213,7 +214,7 @@ function registerReadTools(server: McpServer, ownerId: string) {
     {
       title: "List programs",
       description:
-        "A product's programs (commission tiers): rate, how long commissions last, attribution window, holding period, minimum payout, whether signup is open, the customer discount, the signup link and how many affiliates are in each.",
+        "A product's programs (commission tiers): rate, how long commissions last, attribution window, holding period, minimum payout, whether signup is open, the customer discount, whether commission is earned after payment fees, the signup link and how many affiliates are in each.",
       inputSchema: z.object({ product }),
       annotations: READ,
     },
@@ -469,6 +470,10 @@ const programFields = {
   minimumPayout: z.number().min(0).nullable().optional().describe("Smallest balance paid out, in the currency's major units. null or 0 for none."),
   signupOpen: z.boolean().describe("Whether anyone with the signup link can join. Closed: only affiliates you move in or invite."),
   discount: z.string().max(200).nullable().optional().describe("A coupon id from list_discounts that the program's promo codes give customers. null removes it."),
+  afterFees: z
+    .boolean()
+    .optional()
+    .describe("Earn commission on the sale minus the payment provider's fee, as the provider reports it. A sale with no fee reported earns on its full amount. Off by default."),
 };
 
 /** Runs program input through the dashboard form's own validation and discount lookup. */
@@ -486,6 +491,7 @@ async function programInput(
     minimumPayout?: number | null;
     signupOpen: boolean;
     discount?: string | null;
+    afterFees?: boolean;
   }
 ) {
   const values: ProgramFormValues = {
@@ -505,7 +511,7 @@ async function programInput(
     if (picked.error !== null) throw new ToolError(picked.error);
     coupon = { discountRef: picked.discountRef, discountLabel: picked.discountLabel };
   }
-  return { ...result.parsed, signupOpen: input.signupOpen, ...coupon };
+  return { ...result.parsed, signupOpen: input.signupOpen, ...coupon, ...(input.afterFees !== undefined && { afterFees: input.afterFees }) };
 }
 
 function registerWriteTools(server: McpServer, principal: ApiKeyPrincipal) {
@@ -555,6 +561,7 @@ function registerWriteTools(server: McpServer, principal: ApiKeyPrincipal) {
           holdingPeriodDays: changes.holdingPeriodDays ?? current.holdingPeriodDays,
           minimumPayout: changes.minimumPayout !== undefined ? changes.minimumPayout : current.minimumPayout === null ? null : Number(current.minimumPayout),
           signupOpen: changes.signupOpen ?? current.signupOpen,
+          afterFees: changes.afterFees ?? current.afterFees,
           ...(changes.discount !== undefined ? { discount: changes.discount } : {}),
         };
         await updateProgram(ownerId, p.id, program.id, await programInput(ownerId, p.id, program.id, merged));

@@ -89,6 +89,10 @@ async function testOrder(body) {
     applied_balance_amount: body.applied_balance_amount ?? 0,
     refunded_amount: 0,
     refunded_tax_amount: 0,
+    // Polar books its fee after the order is paid, so order.paid usually
+    // carries none. A test can say otherwise.
+    platform_fee_amount: body.platform_fee_amount ?? 0,
+    platform_fee_currency: body.platform_fee_amount ? "usd" : null,
     currency: "usd",
     customer_id: randomUUID(),
     product_id: body.product_id ?? "prod_e2e",

@@ -39,6 +39,12 @@ export type CommissionRow = {
   grossAmount: string | null;
   /** What the customer paid for this sale. Null on rows older than the column. */
   saleAmount: string | null;
+  /**
+   * Set when the program took the payment fee off the sale: what the
+   * commission was computed on, and the fee taken off. `fee` is null when no
+   * fee was reported, so the commission was computed on the whole sale.
+   */
+  afterFees: { base: string; fee: string | null } | null;
   paymentRef: string | null;
   affiliateId: string;
   affiliateName: string | null;
@@ -118,6 +124,8 @@ export async function listCommissions(
         voidReason: true,
         grossAmount: true,
         saleAmount: true,
+        afterFees: true,
+        feeTakenOff: true,
         paymentRef: true,
         adjustsCommissionId: true,
         disputeOpenedAt: true,
@@ -162,6 +170,13 @@ export async function listCommissions(
       voidReason: c.voidReason,
       grossAmount: c.grossAmount ? c.grossAmount.toFixed(2) : null,
       saleAmount: c.saleAmount ? c.saleAmount.toFixed(2) : null,
+      afterFees:
+        c.afterFees && c.saleAmount
+          ? {
+              base: (c.feeTakenOff ? c.saleAmount.sub(c.feeTakenOff) : c.saleAmount).toFixed(2),
+              fee: c.feeTakenOff ? c.feeTakenOff.toFixed(2) : null,
+            }
+          : null,
       paymentRef: c.paymentRef,
       affiliateId: c.affiliate.id,
       affiliateName: c.affiliate.name,

@@ -38,12 +38,6 @@ kit, plus a fake for the e2e suite.
 
 ## Planned
 
-### Commissions after fees
-An option per program, off by default, to earn on the sale minus the
-provider's fee. The fee is stored on each payment as the provider reports it
-(Stripe's balance transaction, Polar's order), with a fallback rate when it
-is not reported.
-
 ### Applications and sales review
 A program can hold new affiliates until the owner approves them, instead of
 choosing between open to anyone and invite only. Sales that look like fraud
@@ -120,6 +114,16 @@ outside or from Dependabot. No scheduled runs.
 - Safari's cookie restrictions, only approximated.
 
 ## Known gaps
+
+- Commissions after fees on Polar take off the fee only when order.paid
+  carries it. Polar books its fee in a background job after the order is paid
+  and reports it on a later order.updated, so most Polar sales earn on their
+  full amount and say no fee was reported. Supporting it means handling
+  order.updated and lowering an unpaid commission once the fee arrives.
+- Commissions after fees ignore a Stripe fee settled in another currency than
+  the sale's (a USD account selling in EUR): the sale earns on its full
+  amount. IC+ accounts get no fee on the balance transaction, so they earn on
+  the full amount too.
 
 - Polar is pinned to API version 2026-10, on every request and on each
   webhook endpoint. Polar removes a version about nine months after it ships,

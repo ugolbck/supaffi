@@ -45,6 +45,15 @@ export type DiscountField = {
   linkDiscount: boolean;
 };
 
+/** The program's after fees setting, and whether the key can read fees. */
+export type FeesField = {
+  afterFees: boolean;
+  /** Null when there is nothing to check, as on Polar, whose fee comes with the sale. */
+  access: { ok: true } | { ok: false; error: string; keyLacksPermission?: true } | null;
+  /** Where the Owner replaces a key that cannot read fees. */
+  replaceKeyHref: string;
+};
+
 /**
  * Labels above their fields on one card, the layout every form shares. Only
  * the two windows carry a qualifier, because they are the only labels here
@@ -57,6 +66,7 @@ export function TermsForm({
   signupOpen,
   askMinimum = false,
   discount,
+  fees,
   submitLabel,
 }: {
   action: Action;
@@ -69,6 +79,8 @@ export function TermsForm({
   askMinimum?: boolean;
   /** Left out where there is no Stripe key to list coupons with yet. */
   discount?: DiscountField;
+  /** Left out in onboarding, which keeps the first program short. */
+  fees?: FeesField;
   submitLabel: string;
 }) {
   const [state, formAction, pending] = useActionState(action, { error: "" });
@@ -197,6 +209,8 @@ export function TermsForm({
 
         {discount && <Discount {...discount} />}
 
+        {fees && <AfterFees {...fees} />}
+
         {signupOpen !== undefined && (
           <label className="flex cursor-pointer items-center gap-2.5 text-sm">
             <Checkbox name="signupOpen" defaultChecked={signupOpen} className="cursor-pointer" />
@@ -284,5 +298,38 @@ function Discount({ coupons, value, replaceKeyHref, create, linkDiscount }: Disc
         )}
       </div>
     </Field>
+  );
+}
+
+/**
+ * Whether commissions are earned on the sale minus the payment provider's
+ * fee. A key that cannot read fees is said under the box once it is ticked,
+ * with the way to replace it, as the discount field does.
+ */
+function AfterFees({ afterFees, access, replaceKeyHref }: FeesField) {
+  const [checked, setChecked] = useState(afterFees);
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+        <Checkbox
+          name="afterFees"
+          checked={checked}
+          onCheckedChange={(next) => setChecked(next === true)}
+          className="cursor-pointer"
+        />
+        <Term tip="Commission is earned on the sale minus the payment provider's fee.">After payment fees</Term>
+      </label>
+      {checked && access && !access.ok && (
+        <p className="flex items-center gap-1.5 pl-[26px] text-[13px] text-muted-foreground">
+          {access.error}
+          {access.keyLacksPermission && (
+            <Link href={replaceKeyHref} className="cursor-pointer font-medium text-foreground underline underline-offset-[3px]">
+              Update key
+            </Link>
+          )}
+        </p>
+      )}
+    </div>
   );
 }

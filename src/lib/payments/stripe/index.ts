@@ -6,6 +6,8 @@ import { processStripeEvent } from "@/lib/payments/stripe/dispatch";
 import { isStripeError, stripeErrorLabel } from "@/lib/payments/stripe/errors";
 import { REQUIRED_STRIPE_WEBHOOK_EVENTS } from "@/lib/payments/stripe/webhookEvents";
 import { moveMerchantWebhookEndpoint, upgradeAllWebhookEvents } from "@/lib/payments/stripe/endpointUpkeep";
+import { stripeClientFor } from "@/lib/payments/stripe/client";
+import { stripeFeeAccess } from "@/lib/payments/stripe/paymentFee";
 
 export const stripeProvider: PaymentProviderAdapter = {
   id: "STRIPE",
@@ -44,4 +46,5 @@ export const stripeProvider: PaymentProviderAdapter = {
   upgradeWebhookEndpoints: () => upgradeAllWebhookEvents(),
   moveWebhookEndpoint: (merchantId) => moveMerchantWebhookEndpoint(merchantId),
   promoCodes: stripePromoCodes,
+  feeAccess: (merchant) => stripeFeeAccess(stripeClientFor(merchant)),
 };

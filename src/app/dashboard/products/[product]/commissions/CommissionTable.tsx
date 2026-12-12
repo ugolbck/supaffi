@@ -13,6 +13,7 @@ import { ClearFiltersButton } from "@/components/dashboard/ClearFiltersButton";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 import { cn } from "@/lib/utils";
+import { Term } from "@/components/Term";
 import type { CommissionStatus } from "@/lib/commission";
 
 /**
@@ -39,6 +40,8 @@ export type LedgerRow = {
   stateLabel: string;
   /** What the customer paid, with its currency. The Stripe reference is in the sheet. */
   sale: string | null;
+  /** What the commission was computed on, when its program takes off payment fees. */
+  earnedOn?: string | null;
   /** The list URL with this commission selected. */
   href: string;
 };
@@ -154,7 +157,7 @@ export function CommissionTable({
                 <span className="block truncate text-sm text-muted-foreground">{row.stateLabel}</span>
               </TableCell>
               <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">
-                {row.sale ?? ""}
+                {row.sale && row.earnedOn ? <Term tip={`Earned on ${row.earnedOn}.`}>{row.sale}</Term> : (row.sale ?? "")}
               </TableCell>
             </TableRow>
           );

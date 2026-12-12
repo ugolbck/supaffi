@@ -19,7 +19,9 @@ describe("restricted key link", () => {
     // Disputes: holding a commission while a chargeback on its sale is open.
     // Coupons: listing the discounts a program's codes can give.
     // Promotion Codes: creating each affiliate's code and turning it off.
+    // Balance: reading Stripe's fee on a sale, for a program after fees.
     expect(KEY_PERMISSIONS.map((permission) => permission.token)).toEqual([
+      "rak_balance_read",
       "rak_charge_read",
       "rak_checkout_session_read",
       "rak_coupon_read",

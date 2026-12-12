@@ -13,6 +13,7 @@
 // A promo code sale is a checkout whose discounts name one of the promotion
 // codes below: one that exists from the start as the owner's would in Stripe,
 // or one Supaffi created from the seeded coupon.
+// Each charge has a balance transaction carrying Stripe's fee.
 // Only the one-time payment path is modelled. Subscriptions, invoices and
 // taxes are not; their reads answer with empty lists.
 
@@ -28,6 +29,7 @@ const state = {
   paymentMethods: new Map(),
   paymentIntents: new Map(),
   charges: new Map(),
+  balanceTransactions: new Map(),
   sessions: new Map(),
   disputes: new Map(),
   coupons: new Map([
@@ -86,10 +88,17 @@ function charge(chargeId) {
 function paymentIntent(piId, expand = new Set()) {
   const pi = state.paymentIntents.get(piId);
   if (!pi) return null;
+  let latest = pi.latest_charge;
+  if (expand.has("latest_charge.balance_transaction")) {
+    const ch = charge(pi.latest_charge);
+    latest = { ...ch, balance_transaction: state.balanceTransactions.get(ch.balance_transaction) ?? null };
+  } else if (expand.has("latest_charge")) {
+    latest = charge(pi.latest_charge);
+  }
   return {
     ...pi,
     payment_method: expand.has("payment_method") ? state.paymentMethods.get(pi.payment_method) : pi.payment_method,
-    latest_charge: expand.has("latest_charge") ? charge(pi.latest_charge) : pi.latest_charge,
+    latest_charge: latest,
   };
 }
 
@@ -168,6 +177,19 @@ async function testCheckout(body) {
   state.paymentMethods.set(pm.id, pm);
 
   const piId = id("pi");
+  // Stripe's fee on the charge, 2.9% plus 30 cents, in the charge's currency
+  // unless the test settles it in another one.
+  const txn = {
+    id: id("txn"),
+    object: "balance_transaction",
+    amount,
+    currency: body.settlementCurrency ?? currency,
+    fee: Math.round(amount * 0.029) + 30,
+    net: amount - (Math.round(amount * 0.029) + 30),
+    type: "charge",
+    status: "pending",
+  };
+  state.balanceTransactions.set(txn.id, txn);
   const ch = {
     id: id("ch"),
     object: "charge",
@@ -179,6 +201,9 @@ async function testCheckout(body) {
     payment_intent: piId,
     customer: customer.id,
     invoice: null,
+    status: "succeeded",
+    created: now(),
+    balance_transaction: txn.id,
   };
   state.charges.set(ch.id, ch);
 
@@ -327,6 +352,9 @@ function api(method, path, params) {
   if (method === "GET" && (m = path.match(/^\/v1\/checkout\/sessions\/([^/]+)$/))) return session(m[1], expands(params));
   if (method === "GET" && (m = path.match(/^\/v1\/payment_intents\/([^/]+)$/))) return paymentIntent(m[1], expands(params));
   if (method === "GET" && (m = path.match(/^\/v1\/charges\/([^/]+)$/))) return charge(m[1]);
+  if (method === "GET" && path === "/v1/balance_transactions") {
+    return list(path, [...state.balanceTransactions.values()].slice(0, Number(params.limit ?? 10)));
+  }
   if (method === "GET" && path === "/v1/payment_methods") {
     return list(path, [...state.paymentMethods.values()].filter((p) => p.customer === params.customer));
   }

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { TermsForm, type DiscountField } from "@/components/TermsForm";
+import { TermsForm, type DiscountField, type FeesField } from "@/components/TermsForm";
 import type { ProgramFormValues } from "@/lib/programValidation";
 
 /**
@@ -19,6 +19,7 @@ export function ProgramSheet({
   initial,
   signupOpen,
   discount,
+  fees,
   listHref,
 }: {
   title: string;
@@ -26,6 +27,7 @@ export function ProgramSheet({
   initial?: ProgramFormValues;
   signupOpen: boolean;
   discount?: DiscountField;
+  fees: FeesField;
   listHref: string;
 }) {
   const router = useRouter();
@@ -42,7 +44,7 @@ export function ProgramSheet({
           <SheetTitle className="truncate">{title}</SheetTitle>
         </SheetHeader>
         <div className="px-4 pb-6">
-          <TermsForm action={action} initial={initial} signupOpen={signupOpen} askMinimum discount={discount} submitLabel={initial ? "Save" : "Create program"} />
+          <TermsForm action={action} initial={initial} signupOpen={signupOpen} askMinimum discount={discount} fees={fees} submitLabel={initial ? "Save" : "Create program"} />
         </div>
       </SheetContent>
     </Sheet>

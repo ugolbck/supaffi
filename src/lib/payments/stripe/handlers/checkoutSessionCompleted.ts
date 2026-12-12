@@ -20,6 +20,8 @@ import { claimFirstPayment, recordReferredSubscription } from "@/lib/worker/refe
 import { idOf, subscriptionProductIds } from "@/lib/payments/stripe/subscriptions";
 import { referralStillEarns } from "@/lib/worker/referralDuration";
 import { createCommissionUnlessSelfReferral } from "@/lib/worker/recordCommission";
+import { commissionBase } from "@/lib/worker/commissionBase";
+import { stripePaymentFee } from "@/lib/payments/stripe/paymentFee";
 import { linkClickFor, referralThrough, REFERRAL_INCLUDE, type ReferralClick } from "@/lib/worker/attribution";
 
 export async function handleCheckoutSessionCompleted(merchant: Merchant, session: Stripe.Checkout.Session): Promise<void> {
@@ -266,7 +268,16 @@ export async function handleCheckoutSessionCompleted(merchant: Merchant, session
     baseMinor = 0;
   }
 
-  const amount = computeCommissionAmount(baseMinor, session.currency, rate);
+  // A program after fees earns on the sale minus Stripe's fee on its payment.
+  const base = commissionBase({
+    saleMinor: baseMinor,
+    currency: session.currency,
+    afterFees: program.afterFees,
+    fee: program.afterFees && baseMinor > 0
+      ? await stripePaymentFee(stripe, paymentIntentId ?? (invoiceId ? await paymentIntentForInvoice(stripe, invoiceId) : null), session.currency)
+      : null,
+  });
+  const amount = computeCommissionAmount(base.baseMinor, session.currency, rate);
   // A sale that came to nothing, or to less than a cent of commission, would
   // only add an empty row to both ledgers.
   if (amount.lte(0)) return;
@@ -313,6 +324,7 @@ export async function handleCheckoutSessionCompleted(merchant: Merchant, session
         paymentRef,
         currency: session.currency,
         saleAmount: saleAmountFor(baseMinor, session.currency),
+        ...base.fields,
         livemode: session.livemode,
         payableAt: computePayableAt(program),
         flagReason,

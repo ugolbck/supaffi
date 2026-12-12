@@ -22,6 +22,8 @@ export type ProgramInput = {
   discountLabel?: string | null;
   /** Left out by onboarding too. Only on with a discount. */
   linkDiscount?: boolean;
+  /** Left out by onboarding too. Earn on the sale minus the payment provider's fee. */
+  afterFees?: boolean;
 };
 
 /**
@@ -36,6 +38,24 @@ export async function couponsForProgramForm(ownerId: string, merchantId: string)
   const codes = merchant && paymentProviderFor(merchant).promoCodes;
   if (!merchant?.paymentKeyEnc || !codes) return null;
   return codes.listDiscounts(merchant);
+}
+
+/**
+ * Whether the product's key can read the fees a program after fees takes off,
+ * for the program form. Null when there is nothing to check: no key yet, or a
+ * provider whose fee arrives on the sale itself.
+ */
+export async function feeAccessForProgramForm(
+  ownerId: string,
+  merchantId: string
+): Promise<{ ok: true } | { ok: false; error: string; keyLacksPermission?: true } | null> {
+  const merchant = await db.merchant.findFirst({
+    where: { id: merchantId, ownerId },
+    select: { paymentProvider: true, paymentKeyEnc: true, paymentSandbox: true },
+  });
+  const check = merchant && paymentProviderFor(merchant).feeAccess;
+  if (!merchant?.paymentKeyEnc || !check) return null;
+  return check(merchant);
 }
 
 /**
@@ -124,6 +144,7 @@ export async function listProgramsForMerchant(
     discountRef: string | null;
     discountLabel: string | null;
     linkDiscount: boolean;
+    afterFees: boolean;
     minimumPayout: string | null;
     affiliateCount: number;
   }[]
@@ -145,6 +166,7 @@ export async function listProgramsForMerchant(
       discountRef: true,
       discountLabel: true,
       linkDiscount: true,
+      afterFees: true,
       minimumPayout: true,
       _count: { select: { affiliates: true } },
     },

@@ -481,6 +481,32 @@ test("an affiliate who forgot their password gets a link by email", async ({ bro
 
 // After the last step that uses the product domain: the affiliate pages move
 // with it.
+test("a program after fees earns on the sale minus Stripe's fee", async ({ browser }) => {
+  await owner.goto(`${ADMIN}/dashboard/products/shop/programs`);
+  await owner.getByRole("button", { name: "Edit" }).first().click();
+  await owner.getByRole("checkbox", { name: "After payment fees" }).click();
+  // The key reads fees, so nothing asks to replace it.
+  await expect(owner.getByText("Your Stripe key can't read payment fees.")).toHaveCount(0);
+  await owner.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByRole("dialog")).toHaveCount(0);
+
+  // $61.00, with Stripe's fee of 2.9% plus 30 cents: $2.07. 30% of $58.93.
+  const buyer = await newPage(browser);
+  const result = await paymentLinkSale(buyer, { via: AFFILIATE.code, email: "feebuyer@example.com", amount: 6100, cardFingerprint: "fp_fee_buyer_card" });
+  expect(result.delivered).toEqual([200]);
+  await owner.goto(`${ADMIN}/dashboard/products/shop/commissions`);
+  await eventually(owner, () => expect(owner.getByRole("cell", { name: "$17.68" })).toBeVisible());
+  await owner.getByRole("row").filter({ has: owner.getByRole("cell", { name: "$17.68" }) }).getByRole("link").first().click();
+  await expect(owner.getByText("$58.93 after a $2.07 fee")).toBeVisible();
+
+  // Back to earning on the whole sale, as every later step expects.
+  await owner.goto(`${ADMIN}/dashboard/products/shop/programs`);
+  await owner.getByRole("button", { name: "Edit" }).first().click();
+  await owner.getByRole("checkbox", { name: "After payment fees" }).click();
+  await owner.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByRole("dialog")).toHaveCount(0);
+});
+
 test("a new subdomain takes the Stripe webhook with it", async ({ request }) => {
   await owner.goto(`${ADMIN}/dashboard/products/shop/settings`);
   await owner.getByLabel("Subdomain").fill("affiliates.shop.test");
