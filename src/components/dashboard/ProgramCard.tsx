@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, Clock, Pencil, TicketPercent, Users } from "lucide-react";
+import { CalendarDays, Clock, Pencil, TicketPercent, TrendingUp, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 
@@ -15,6 +15,7 @@ import { CopyLinkButton } from "@/components/CopyLinkButton";
 export function ProgramCard({
   name,
   rate,
+  tiers = null,
   duration,
   attributionDays,
   holdingDays,
@@ -28,7 +29,10 @@ export function ProgramCard({
   editHref,
 }: {
   name: string;
+  /** "20%" or "$10.00". */
   rate: string;
+  /** The tiers in one line, "30% from 10 paying customers · 35% from 25". Null: none. */
+  tiers?: string | null;
   /** "forever", "for 12 months", "on the first payment". */
   duration: string;
   attributionDays: number;
@@ -61,11 +65,17 @@ export function ProgramCard({
         <div className="flex w-40 shrink-0 flex-col justify-center rounded-(--radius) bg-accent-50 px-4 py-3">
           <span className="text-[13px] font-medium text-accent-700">Commission</span>
           <span className="font-heading text-[34px] leading-none font-medium tracking-tight text-accent-800 tabular-nums">
-            {rate}%
+            {rate}
           </span>
           <span className="mt-1 text-[13px] font-medium text-accent-700">{duration}</span>
         </div>
       </div>
+      {tiers && (
+        <div className="flex items-center gap-2 px-5 py-3 text-sm text-muted-foreground">
+          <TrendingUp className="size-4 shrink-0" />
+          <span>{tiers}</span>
+        </div>
+      )}
       {discount && (
         <div className="flex items-center gap-2 px-5 py-3 text-sm text-muted-foreground">
           <TicketPercent className="size-4 shrink-0" />

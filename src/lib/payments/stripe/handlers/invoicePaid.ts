@@ -2,7 +2,8 @@ import type { Merchant } from "@prisma/client";
 import type Stripe from "stripe";
 import { db } from "@/lib/db";
 import { stripeClientFor } from "@/lib/payments/stripe/client";
-import { commissionRateFor, computeCommissionAmount, computePayableAt, saleAmountFor } from "@/lib/worker/commission";
+import { commissionAmountFor, computePayableAt, saleAmountFor } from "@/lib/worker/commission";
+import { rewardForSale } from "@/lib/worker/reward";
 import { hasExclusionFlag, isExcluded } from "@/lib/payments/stripe/exclusion";
 import { commissionFieldsAtCreation } from "@/lib/worker/paymentState";
 import { disputeStateAtCreation, latestChargeFor, paymentIntentForInvoice } from "@/lib/payments/stripe/paymentState";
@@ -136,8 +137,8 @@ export async function handleInvoicePaid(merchant: Merchant, invoice: Stripe.Invo
   const baseMinor = earned.baseMinor;
 
   const affiliate = click.affiliate;
-  const rate = commissionRateFor(affiliate, program);
-  const amount = computeCommissionAmount(baseMinor, invoice.currency, rate);
+  const reward = await rewardForSale(affiliate, program, invoice.livemode);
+  const amount = commissionAmountFor(reward, baseMinor, invoice.currency);
   // A renewal covered by credit balance or discounted to nothing used to
   // leave a 0.00 row in both ledgers.
   if (amount.lte(0)) return;

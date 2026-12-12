@@ -56,10 +56,6 @@ on it: top affiliates, what is owed, flagged commissions. Read first, then the
 actions the dashboard already has. Tolt, FirstPromoter, Affonso, Partnero and
 Dub all ship one.
 
-### Fixed and tiered rewards
-A flat amount per sale or per signup, and a higher rate once an affiliate
-passes a sales volume.
-
 ## Later
 
 ### Tax forms
@@ -121,6 +117,15 @@ outside or from Dependabot. No scheduled runs.
 
 ## Known gaps
 
+- Fixed and tiered rewards pay per payment only. A reward for a signup or a
+  lead that never pays needs a server-side event API the merchant calls, which
+  does not exist yet.
+- A fixed amount is set in one currency. A product selling in several
+  currencies cannot set an amount per currency, so sales in the others earn
+  nothing.
+- Tiers count paying customers when a sale is processed. Two sales of the same
+  affiliate processed at the same moment can both be counted below a tier
+  that the first of them reaches.
 - Polar is pinned to API version 2026-10, on every request and on each
   webhook endpoint. Polar removes a version about nine months after it ships,
   so the move to 2027-01 has to land before about April 2027. Bumping

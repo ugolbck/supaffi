@@ -116,14 +116,17 @@ export function termsLine(terms: {
   durationMonths: number | null;
   attributionWindowDays: number;
   holdingPeriodDays: number;
+  /** Set when a fixed amount is paid per payment instead of the rate: "$10.00 on every payment". */
+  fixed?: { amount: string; currency: string } | null;
 }): string {
-  const rate = `${Number(terms.rate.toFixed(2))}%`;
+  const rate = terms.fixed ? formatMoney(terms.fixed.amount, terms.fixed.currency) : `${Number(terms.rate.toFixed(2))}%`;
+  const of = terms.fixed ? "on" : "of";
   const earning =
     terms.durationType === "ONE_TIME"
-      ? `${rate} of the first payment`
+      ? `${rate} ${of} the first payment`
       : terms.durationType === "FIXED_MONTHS"
-        ? `${rate} of every payment for ${terms.durationMonths ?? 0} ${terms.durationMonths === 1 ? "month" : "months"}`
-        : `${rate} of every payment`;
+        ? `${rate} ${of} every payment for ${terms.durationMonths ?? 0} ${terms.durationMonths === 1 ? "month" : "months"}`
+        : `${rate} ${of} every payment`;
   return [
     earning,
     `sales up to ${terms.attributionWindowDays} ${terms.attributionWindowDays === 1 ? "day" : "days"} after a click`,

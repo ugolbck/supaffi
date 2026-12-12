@@ -1266,7 +1266,7 @@ function BAffiliateSheet() {
         joinedAt: "12 Aug",
         programId: "p1",
         programName: "Standard",
-        rate: "20",
+        rate: "20%",
         rateIsOverride: false,
         payoutDetails: "sarah@paypal.example",
         hasPassword: true,
@@ -1291,7 +1291,7 @@ function BProgramWarning() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ProgramCard
           name="Standard"
-          rate="20"
+          rate="20%"
           duration="forever"
           attributionDays={60}
           holdingDays={30}
@@ -1302,7 +1302,7 @@ function BProgramWarning() {
         />
         <ProgramCard
           name="Launch partners, first ninety days"
-          rate="35"
+          rate="35%"
           duration="for 12 months"
           attributionDays={30}
           holdingDays={14}

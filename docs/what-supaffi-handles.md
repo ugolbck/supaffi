@@ -7,7 +7,7 @@ Describes what Supaffi does today. This is the source for the docs site and the 
 A SaaS founder or small team that:
 
 - sells subscriptions, and optionally one-time purchases, through **Stripe Checkout** started from their own site or app, or through **Stripe Payment Links**, buy buttons and pricing tables embedded on it, or through **Polar** (see [Polar](#polar));
-- wants to reward affiliates with a **percentage of what customers actually pay**;
+- wants to reward affiliates with a **percentage of what customers actually pay**, or a fixed amount per payment;
 - pays affiliates **themselves**, by bank transfer, PayPal or similar, and records it in Supaffi;
 - is comfortable running a server, or following a one-command install.
 
@@ -54,6 +54,8 @@ A product can sell through Polar instead of Stripe. It is picked when the produc
 ### How the commission is calculated
 
 - A percentage set per program, with an optional custom rate per affiliate.
+- Or a fixed amount per payment, set in one currency. Sales in any other currency earn nothing, since amounts are never converted. The amount is never more than what the customer paid after discounts. A full refund cancels it and a partial refund lowers it in proportion.
+- Up to three tiers per program: a higher rate or amount once an affiliate has this many paying customers. A paying customer is a referral with a commission that is not cancelled or flagged. New commissions use the tier; earlier ones keep their amount. A custom rate for an affiliate replaces the program's rate, amount and tiers. Test mode sales never count towards a live tier.
 - Paid once, for a set number of months from the first payment, or for as long as the subscription pays.
 - On the price after discounts, before tax and shipping.
 - Only on what the customer actually paid. Parts covered by the customer's Stripe credit balance earn nothing.
@@ -97,7 +99,7 @@ These are outside the product on purpose. They may come later if users need them
 - **Stripe Connect** platforms and marketplaces.
 - **Sending money.** Supaffi records payouts. It never pays affiliates itself.
 - **Tax forms and withholding** for affiliates, such as 1099 or W-8.
-- **Fixed-amount commissions, tiers based on volume, minimum payout thresholds,** and multi-level rewards.
+- **Multi-level rewards,** and a fixed amount per currency for products that sell in several.
 - **Commissions on signups, leads or free trials** that never pay.
 - **Other attribution models,** such as first click or split credit.
 - **Promo codes used outside checkout,** such as one a customer adds in Stripe's customer portal or one applied to an existing subscription through the API.

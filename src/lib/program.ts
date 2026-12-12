@@ -1,14 +1,22 @@
 import { db } from "@/lib/db";
 import { assertOwnsMerchant } from "@/lib/ownership";
-import type { CommissionDurationType } from "@prisma/client";
+import type { CommissionDurationType, CommissionType } from "@prisma/client";
 import { uniqueSlug } from "@/lib/slug";
 import type { CouponList } from "@/lib/coupon";
 import { paymentProviderFor } from "@/lib/payments";
 import { decrypt } from "@/lib/crypto";
+import { baseReward, type Reward } from "@/lib/rewards";
 
 export type ProgramInput = {
   name: string;
-  defaultCommissionRate: number;
+  /** Left out when a fixed-amount program was saved without a valid rate: the stored one stays. */
+  defaultCommissionRate?: number;
+  /** The reward fields. Left out by onboarding, which keeps them as stored. See src/lib/rewards.ts. */
+  commissionType?: CommissionType;
+  fixedCommissionAmount?: string | null;
+  fixedCommissionCurrency?: string | null;
+  /** Replaces every tier of the program. */
+  rewardTiers?: { minCustomers: number; value: string }[];
   commissionDurationType: CommissionDurationType;
   commissionDurationMonths: number | null;
   attributionWindowDays: number;
@@ -101,10 +109,25 @@ export async function createProgram(
     )
   );
 
+  const { rewardTiers, defaultCommissionRate, ...rest } = input;
   return db.program.create({
-    data: { merchantId, slug, ...input },
+    data: {
+      merchantId,
+      slug,
+      ...rest,
+      // A fixed-amount program never reads its rate; the column needs one.
+      defaultCommissionRate: defaultCommissionRate ?? 0,
+      ...(rewardTiers?.length && { rewardTiers: { create: rewardTiers } }),
+    },
     select: { id: true, slug: true },
   });
+}
+
+/** A program's tiers in the order they are reached. */
+const TIERS_SELECT = { select: { minCustomers: true, value: true }, orderBy: { minCustomers: "asc" } } as const;
+
+function tiersOut(tiers: { minCustomers: number; value: unknown }[]): { minCustomers: number; value: string }[] {
+  return tiers.map((t) => ({ minCustomers: t.minCustomers, value: Number(t.value).toFixed(2) }));
 }
 
 export async function listProgramsForMerchant(
@@ -125,6 +148,11 @@ export async function listProgramsForMerchant(
     discountLabel: string | null;
     linkDiscount: boolean;
     minimumPayout: string | null;
+    commissionType: CommissionType;
+    /** Two decimals. Null on a percentage program. */
+    fixedCommissionAmount: string | null;
+    fixedCommissionCurrency: string | null;
+    rewardTiers: { minCustomers: number; value: string }[];
     affiliateCount: number;
   }[]
 > {
@@ -146,6 +174,10 @@ export async function listProgramsForMerchant(
       discountLabel: true,
       linkDiscount: true,
       minimumPayout: true,
+      commissionType: true,
+      fixedCommissionAmount: true,
+      fixedCommissionCurrency: true,
+      rewardTiers: TIERS_SELECT,
       _count: { select: { affiliates: true } },
     },
     orderBy: { createdAt: "asc" },
@@ -155,9 +187,11 @@ export async function listProgramsForMerchant(
   // affiliates each program has without a second round trip per row. The
   // Programs screen's cards read the duration/window/holding fields too, so
   // that grid doesn't need a second query per card either.
-  return programs.map(({ _count, minimumPayout, ...program }) => ({
+  return programs.map(({ _count, minimumPayout, fixedCommissionAmount, rewardTiers, ...program }) => ({
     ...program,
     minimumPayout: minimumPayout?.toFixed(2) ?? null,
+    fixedCommissionAmount: fixedCommissionAmount?.toFixed(2) ?? null,
+    rewardTiers: tiersOut(rewardTiers),
     affiliateCount: _count.affiliates,
   }));
 }
@@ -213,10 +247,19 @@ export async function updateProgram(
     throw new Error("Program not found");
   }
 
-  await db.program.update({
-    where: { id: programId },
-    data: { ...input },
-  });
+  // The tiers are replaced as a set with the terms, in one transaction, so a
+  // sale never reads half of an edit. Commissions already written keep their
+  // amounts.
+  const { rewardTiers, ...rest } = input;
+  await db.$transaction([
+    db.program.update({ where: { id: programId }, data: rest }),
+    ...(rewardTiers
+      ? [
+          db.rewardTier.deleteMany({ where: { programId } }),
+          db.rewardTier.createMany({ data: rewardTiers.map((t) => ({ ...t, programId })) }),
+        ]
+      : []),
+  ]);
 }
 
 // Public — no Owner/session context. Scoped only by merchantId (resolved
@@ -235,6 +278,8 @@ export type ProgramForSignup = {
   attributionWindowDays: number;
   /** What a customer using one of the affiliate's codes gets. Null: no codes. */
   discountLabel: string | null;
+  /** The reward, a percentage or a fixed amount. See src/lib/rewards.ts. */
+  reward: Reward;
 };
 
 export async function getProgramForSignup(
@@ -254,14 +299,23 @@ export async function getProgramForSignup(
       attributionWindowDays: true,
       discountRef: true,
       discountLabel: true,
+      commissionType: true,
+      fixedCommissionAmount: true,
+      fixedCommissionCurrency: true,
     },
   });
   if (!program) return null;
-  const { discountRef, discountLabel, ...rest } = program;
+  const { discountRef, discountLabel, commissionType, fixedCommissionAmount, fixedCommissionCurrency, ...rest } = program;
   return {
     ...rest,
     defaultCommissionRate: Number(program.defaultCommissionRate),
     discountLabel: discountRef ? discountLabel : null,
+    reward: baseReward({
+      commissionType,
+      defaultCommissionRate: program.defaultCommissionRate,
+      fixedCommissionAmount,
+      fixedCommissionCurrency,
+    }),
   };
 }
 

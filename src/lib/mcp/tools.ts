@@ -43,6 +43,7 @@ import {
 import { getTrackingStatus } from "@/lib/tracking";
 import { originFor } from "@/lib/url";
 import { inviteToProgram } from "@/lib/programInvite";
+import { MAX_TIERS, baseReward, formatReward } from "@/lib/rewards";
 import { methodLabel, parsePayoutDetails } from "@/lib/payoutMethod";
 import { ToolError, ownedProduct, run, takeInvite, takeWrite } from "@/lib/mcp/context";
 
@@ -213,7 +214,7 @@ function registerReadTools(server: McpServer, ownerId: string) {
     {
       title: "List programs",
       description:
-        "A product's programs (commission tiers): rate, how long commissions last, attribution window, holding period, minimum payout, whether signup is open, the customer discount, the signup link and how many affiliates are in each.",
+        "A product's programs: the commission (a percentage, or a fixed amount per payment in one currency), reward tiers reached at a number of paying customers, how long commissions last, attribution window, holding period, minimum payout, whether signup is open, the customer discount, the signup link and how many affiliates are in each.",
       inputSchema: z.object({ product }),
       annotations: READ,
     },
@@ -261,6 +262,7 @@ function registerReadTools(server: McpServer, ownerId: string) {
             email: a.email,
             program: { id: a.programId, name: a.programName },
             commissionRatePercent: a.commissionRate,
+            commission: a.commissionLabel,
             rateIsCustom: a.rateIsOverride,
             clicks: a.clicks,
             sales: a.conversions,
@@ -286,7 +288,7 @@ function registerReadTools(server: McpServer, ownerId: string) {
         const p = await ownedProduct(ownerId, ref);
         const a = await affiliateOf(ownerId, p.id, affiliateId);
         const [program, metrics, details, links, promoCodes, referrals, payouts] = await Promise.all([
-          db.program.findFirst({ where: { id: a.programId, merchantId: p.id }, select: { id: true, name: true, defaultCommissionRate: true } }),
+          db.program.findFirst({ where: { id: a.programId, merchantId: p.id }, select: { id: true, name: true, defaultCommissionRate: true, commissionType: true, fixedCommissionAmount: true, fixedCommissionCurrency: true } }),
           getAffiliateMetrics(a.id, r ?? "7d"),
           getAffiliateDetails(ownerId, p.id, [a.id], 20),
           listLinksWithStats(a.id),
@@ -303,6 +305,10 @@ function registerReadTools(server: McpServer, ownerId: string) {
           payout: payoutMethod(a.payoutDetails),
           program: program && { id: program.id, name: program.name },
           commissionRatePercent: a.customCommissionRate ?? program?.defaultCommissionRate.toString(),
+          commission:
+            a.customCommissionRate !== null
+              ? formatReward({ kind: "PERCENTAGE", rate: Number(a.customCommissionRate) })
+              : program && formatReward(baseReward(program)),
           rateIsCustom: a.customCommissionRate !== null,
           window: { range: r ?? "7d", clicks: metrics.clicks, sales: metrics.conversions, conversionRatePercent: metrics.conversionRate, amounts: metrics.current.amounts },
           previousWindow: metrics.previous,
@@ -461,7 +467,20 @@ function registerReadTools(server: McpServer, ownerId: string) {
 
 const programFields = {
   name: z.string().max(100),
-  commissionRatePercent: z.number().gt(0).max(100),
+  commissionType: z
+    .enum(["PERCENTAGE", "FIXED"])
+    .optional()
+    .describe("PERCENTAGE pays commissionRatePercent of each payment. FIXED pays fixedAmount per payment, only on sales in fixedCurrency, never more than the payment. Default PERCENTAGE."),
+  commissionRatePercent: z.number().gt(0).max(100).optional().describe("Required with PERCENTAGE"),
+  fixedAmount: z.number().gt(0).optional().describe("With FIXED: the amount per payment, in the currency's major units"),
+  fixedCurrency: z.string().max(3).optional().describe("With FIXED: three letter currency code, like USD. Sales in other currencies earn nothing."),
+  tiers: z
+    .array(z.object({ minCustomers: z.number().int().min(1), value: z.number().gt(0) }))
+    .max(MAX_TIERS)
+    .optional()
+    .describe(
+      "Higher rewards once an affiliate has this many paying customers, each paying more than the one before. value is a percentage, or an amount in fixedCurrency with FIXED. Applies to new commissions only. [] removes them."
+    ),
   duration: z.enum(["ONE_TIME", "FIXED_MONTHS", "FOREVER"]).describe("How long a referral earns: its first payment, a number of months, or for as long as the customer pays"),
   durationMonths: z.number().int().min(1).max(1200).optional().describe("Required with FIXED_MONTHS"),
   attributionWindowDays: z.number().int().min(1).max(3650).describe("How long after a click a purchase still counts"),
@@ -478,7 +497,11 @@ async function programInput(
   programId: string | null,
   input: {
     name: string;
-    commissionRatePercent: number;
+    commissionType?: string;
+    commissionRatePercent?: number;
+    fixedAmount?: number | null;
+    fixedCurrency?: string | null;
+    tiers?: { minCustomers: number; value: number }[];
     duration: string;
     durationMonths?: number | null;
     attributionWindowDays: number;
@@ -490,7 +513,11 @@ async function programInput(
 ) {
   const values: ProgramFormValues = {
     name: input.name,
-    defaultCommissionRate: String(input.commissionRatePercent),
+    defaultCommissionRate: input.commissionRatePercent == null ? "" : String(input.commissionRatePercent),
+    commissionType: input.commissionType ?? "PERCENTAGE",
+    fixedAmount: input.fixedAmount == null ? "" : String(input.fixedAmount),
+    fixedCurrency: input.fixedCurrency ?? "",
+    tiers: (input.tiers ?? []).map((t) => ({ minCustomers: String(t.minCustomers), value: String(t.value) })),
     commissionDurationType: input.duration,
     commissionDurationMonths: input.durationMonths == null ? "" : String(input.durationMonths),
     attributionWindowDays: String(input.attributionWindowDays),
@@ -548,7 +575,11 @@ function registerWriteTools(server: McpServer, principal: ApiKeyPrincipal) {
         const current = (await listProgramsForMerchant(ownerId, p.id)).find((x) => x.id === program.id)!;
         const merged = {
           name: changes.name ?? current.name,
+          commissionType: changes.commissionType ?? current.commissionType,
           commissionRatePercent: changes.commissionRatePercent ?? Number(current.defaultCommissionRate),
+          fixedAmount: changes.fixedAmount ?? (current.fixedCommissionAmount === null ? null : Number(current.fixedCommissionAmount)),
+          fixedCurrency: changes.fixedCurrency ?? current.fixedCommissionCurrency,
+          tiers: changes.tiers ?? current.rewardTiers.map((t) => ({ minCustomers: t.minCustomers, value: Number(t.value) })),
           duration: changes.duration ?? current.commissionDurationType,
           durationMonths: changes.durationMonths !== undefined ? changes.durationMonths : current.commissionDurationMonths,
           attributionWindowDays: changes.attributionWindowDays ?? current.attributionWindowDays,

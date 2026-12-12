@@ -171,7 +171,7 @@ export function AffiliateSheet({
             title="Rate"
             value={
               <span className="tabular-nums">
-                {affiliate.rate}%{" "}
+                {affiliate.rate}{" "}
                 <span className="text-muted-foreground">{affiliate.rateIsOverride ? "custom" : "program default"}</span>
               </span>
             }

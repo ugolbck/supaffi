@@ -133,7 +133,7 @@ export default async function AffiliatesPage({
       conversions: row.conversions,
       earned: money(row.earned, fallbackCurrency),
       earnedHint: moneyHint(row.earned) ?? null,
-      rate: `${row.commissionRate}%`,
+      rate: row.commissionLabel,
       rateIsOverride: row.rateIsOverride,
       // Nothing when the program has no recurring commission to churn out of,
       // or when nobody has converted yet.
@@ -165,7 +165,7 @@ export default async function AffiliatesPage({
       joinedAt: formatDate(selected.createdAt),
       programId: selected.programId,
       programName: selected.programName,
-      rate: selected.commissionRate,
+      rate: selected.commissionLabel,
       rateIsOverride: selected.rateIsOverride,
       payoutDetails: detail?.payoutDetails ?? null,
       hasPassword: detail?.hasPassword ?? true,

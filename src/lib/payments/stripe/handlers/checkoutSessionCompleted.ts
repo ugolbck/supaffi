@@ -2,7 +2,9 @@ import type { AffiliatePromoCode, Merchant, ReferredSubscription } from "@prisma
 import type Stripe from "stripe";
 import { db } from "@/lib/db";
 import { stripeClientFor } from "@/lib/payments/stripe/client";
-import { commissionRateFor, computeCommissionAmount, computePayableAt, saleAmountFor } from "@/lib/worker/commission";
+import { commissionAmountFor, computePayableAt, saleAmountFor } from "@/lib/worker/commission";
+import { rewardForSale } from "@/lib/worker/reward";
+import { rewardCanEarn } from "@/lib/rewards";
 import { isExcluded } from "@/lib/payments/stripe/exclusion";
 import { commissionFieldsAtCreation } from "@/lib/worker/paymentState";
 import { disputeStateAtCreation, latestChargeFor, paymentIntentForInvoice } from "@/lib/payments/stripe/paymentState";
@@ -203,14 +205,15 @@ export async function handleCheckoutSessionCompleted(merchant: Merchant, session
   if (session.payment_status !== "paid") return;
   if (!session.currency) return;
 
-  // A zero-rate affiliate earns nothing no matter what the sale comes to, so
-  // the rate is checked before the base is computed: a one-time purchase's
-  // base needs a Stripe read of its own (see below), and there is no reason
-  // to spend it on a sale that cannot pay anything.
+  // A zero-rate affiliate, or a fixed amount set in another currency, earns
+  // nothing no matter what the sale comes to, so the reward is checked before
+  // the base is computed: a one-time purchase's base needs a Stripe read of
+  // its own (see below), and there is no reason to spend it on a sale that
+  // cannot pay anything.
   const affiliate = click.affiliate;
   const program = click.program;
-  const rate = commissionRateFor(affiliate, program);
-  if (rate <= 0) return;
+  const reward = await rewardForSale(affiliate, program, session.livemode);
+  if (!rewardCanEarn(reward, session.currency)) return;
 
   // Earned on the sale before tax and shipping. A subscription's first payment
   // follows the renewal rule exactly: only the subscription's own lines for
@@ -266,7 +269,7 @@ export async function handleCheckoutSessionCompleted(merchant: Merchant, session
     baseMinor = 0;
   }
 
-  const amount = computeCommissionAmount(baseMinor, session.currency, rate);
+  const amount = commissionAmountFor(reward, baseMinor, session.currency);
   // A sale that came to nothing, or to less than a cent of commission, would
   // only add an empty row to both ledgers.
   if (amount.lte(0)) return;

@@ -66,6 +66,7 @@ export default async function AffiliateSignupPage({
           rate: program.defaultCommissionRate,
           durationType: program.commissionDurationType,
           durationMonths: program.commissionDurationMonths,
+          fixed: program.reward.kind === "FIXED" ? program.reward : null,
           discount: program.discountLabel,
         }}
         linkHost={linkHost}
