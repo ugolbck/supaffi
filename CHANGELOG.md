@@ -8,6 +8,14 @@ below is not decoration.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.12.1
+
+### Security
+
+- The image is rebuilt on Node.js 24.24.0, Node's security release of
+  December 9, which fixes high severity issues in TLS, HTTP/2 and crypto.
+  Upgrade by pulling the new image; there is nothing else to do.
+
 ## 0.12.0
 
 ### Added
