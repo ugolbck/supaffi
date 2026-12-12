@@ -68,6 +68,8 @@ A product can sell through Polar instead of Stripe. It is picked when the produc
 - **Refunds.** A full refund cancels the commission. A partial refund lowers it in proportion. On an invoice with charges besides the referred subscription, the refund counts against the referred part first, since Stripe does not say which part was refunded. A refund that reaches Supaffi before its sale still applies.
 - **Refunds after you paid.** A paid commission is final. A refund or chargeback that arrives after you paid is your loss, and Supaffi never takes money back from the affiliate. The holding period is what protects you.
 - **Disputes.** While a chargeback is open, its commission cannot be paid. If it is lost before you paid, the commission is cancelled. A won one releases the commission.
+- **Approving affiliates.** A program can make people who sign up wait for you. Until you approve them, their link records nothing and they get no promo code. Invites skip the wait. An affiliate who is already active cannot be removed.
+- **Sales that look like fraud.** A referral's first sale is held when the buyer is another of your affiliates or used a throwaway email address. Several sales from one network address and the same buyer coming through different affiliates are not checked.
 - **Self-referrals.** A sale is flagged when the buyer's email matches the affiliate's, or, when Stripe can show it, the card used matches a card on the affiliate's own Stripe customer. A flagged commission is never payable until you decide. Once you confirm a flag, or mark a referral as a self-referral yourself, everything unpaid from that referral is cancelled and it never earns again.
 - **Cancellations.** Once a subscription ends, it earns nothing more. Commissions already earned stay.
 - **Marking a payout paid.** You pay one affiliate in one currency at a time. Supaffi records exactly the commissions and amounts you saw, even if one was refunded after you opened the page, since you already sent that money. A page over an hour old has to be reloaded first. If some of those commissions were already marked paid, Supaffi tells you. Sales that arrive meanwhile stay unpaid.
@@ -76,7 +78,7 @@ A product can sell through Polar instead of Stripe. It is picked when the produc
 ### Email
 
 - Optional, through your own email provider over SMTP, set up per product in its settings. Nothing is sent until you connect one, and settings are only saved once a test email goes through.
-- You hear when someone joins and when a referred customer first buys. A sale that looks like a self-referral is always emailed. Renewals are not.
+- You hear when someone joins and when a referred customer first buys. A sale held for review is always emailed, and so is every application. Renewals are not.
 - Affiliates get a welcome with their link, a note when a referred customer first buys and when they are paid. One switch turns these off. A password link they ask for is always sent.
 - Emails are sent in the background and retried for about an hour. If they keep failing, the product's settings say why.
 
@@ -103,7 +105,6 @@ These are outside the product on purpose. They may come later if users need them
 - **Promo codes used outside checkout,** such as one a customer adds in Stripe's customer portal or one applied to an existing subscription through the API.
 - **Tracking across unrelated domains.** The script and your checkout must run on the same site.
 - **Several products on the same site sharing one Stripe account.** A referral for one product can be credited on the other's sale.
-- **Approving affiliates.** An affiliate's link works as soon as they sign up. A program's public signup can be turned off, and you then move affiliates into it yourself.
 - **Currencies without decimals,** like the yen. Commissions are calculated and shown with two decimals.
 - **Failed payments and paused subscriptions.** A failed or paused invoice simply earns nothing, and nothing is shown about it.
 - **Add-ons sold as a separate Stripe product** on an existing subscription. Only the products bought through the referral earn.
