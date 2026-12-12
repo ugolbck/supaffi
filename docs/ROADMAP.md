@@ -10,30 +10,24 @@ Have a request? [Open an issue](https://github.com/ugolbck/supaffi/issues).
 
 | Feature | What you get |
 | --- | --- |
-| **Referrals keep their program's terms** | Move an affiliate to another program and the customers they already brought keep earning on the old program's terms. |
-| **Forms that work with password managers** | Your password manager saves new passwords to the right account, on both the owner and affiliate side. |
-| **Polar** | Sell through Polar, a merchant of record that handles your sales tax. Pick it when you add a product. Promo codes work there too. |
-| **Email notifications** | Connect your email provider and hear when someone joins or sells. Affiliates hear when they earn and are paid, and reset their own password. |
-| **Promo codes** | Give a program a discount and every affiliate claims their own code for it in one click. A customer using it credits them, even without clicking their link. |
-| **Stripe Payment Links, buy buttons and pricing tables** | Sales through them earn commissions. The tracking script is all you add. |
+| **Claude and ChatGPT connection** | Ask about your program and manage it from your AI assistant, through MCP. Connect with a key you create or by signing in. |
+| **Discount for the referred customer** | Customers who come through an affiliate's link get the affiliate's code filled in at checkout, with an optional banner on your site. |
+| **Payouts** | A minimum payout per program, the reason each commission is on hold, a method, reference and note on every payout, and one file to pay everyone through PayPal or Wise. |
+| **Import from Rewardful, Tolt, FirstPromoter and Affonso** | Paste your old tool's API key, check the preview, and bring your affiliates, their links and their history. Nobody's link breaks. |
 
 ## Up next
 
 | Feature | What you get |
 | --- | --- |
-| **Discount for the referred customer** | Customers who come through an affiliate's link get the affiliate's code filled in at checkout. |
-| **Payouts** | A minimum payout per program, the reason each commission is on hold, a method, reference and note on every payout, and one file to pay everyone through PayPal or Wise. |
-| **Import from Rewardful, Tolt, FirstPromoter and Affonso** | Paste your old tool's API key, check the preview, and bring your affiliates, their links and their history. Nobody's link breaks. |
-| **Paddle** | Sell through Paddle, another merchant of record. |
+| **Applications and sales review** | Approve new affiliates before they go live, and hold sales that look like fraud until you review them. |
+| **Fixed and tiered rewards** | A flat amount per sale, and a higher rate past a sales volume. |
+| **Commissions after fees** | An option per program to pay commissions on the sale minus the payment provider's fee. |
 
 ## Planned
 
 | Feature | What you get |
 | --- | --- |
-| **Commissions after fees** | An option per program to pay commissions on the sale minus the payment provider's fee. |
-| **Applications and sales review** | Approve new affiliates before they go live, and hold sales that look like fraud until you review them. |
-| **Claude and ChatGPT connection** | Ask about your program and manage it from your AI assistant, through MCP. |
-| **Fixed and tiered rewards** | A flat amount per sale or signup, and a higher rate past a sales volume. |
+| **Paddle** | Sell through Paddle, another merchant of record. |
 
 ## Later
 
