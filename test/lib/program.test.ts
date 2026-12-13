@@ -58,6 +58,16 @@ const baseInput = {
   holdingPeriodDays: 30,
 };
 
+/** Rows that refer to an affiliate, children first. */
+async function clearAffiliateRows() {
+  await db.commission.deleteMany({ where: { adjustsCommissionId: { not: null } } });
+  await db.commission.deleteMany();
+  await db.payout.deleteMany();
+  await db.referredSubscription.deleteMany();
+  await db.click.deleteMany();
+  await db.affiliatePromoCode.deleteMany();
+}
+
 describe.skipIf(!hasDatabase)("program", () => {
   let ownerId: string;
   let merchantId: string;
@@ -68,7 +78,9 @@ describe.skipIf(!hasDatabase)("program", () => {
   beforeEach(async () => {
     // Affiliates reference Program with a RESTRICT foreign key, so they have
     // to go first (and AffiliateLink before Affiliate, same reason) or
-    // Program.deleteMany throws instead of cleaning up.
+    // Program.deleteMany throws instead of cleaning up. Whatever an earlier
+    // file left referring to an affiliate goes first for the same reason.
+    await clearAffiliateRows();
     await db.affiliateLink.deleteMany();
     await db.affiliate.deleteMany();
     await db.program.deleteMany();
@@ -127,6 +139,7 @@ describe.skipIf(!hasDatabase)("program", () => {
   });
 
   afterAll(async () => {
+    await clearAffiliateRows();
     await db.affiliateLink.deleteMany();
     await db.affiliate.deleteMany();
     await db.program.deleteMany();
