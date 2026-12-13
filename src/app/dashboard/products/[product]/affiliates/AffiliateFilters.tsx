@@ -25,11 +25,16 @@ export function AffiliateFilters({
   programs,
   programSlug,
   query,
+  declined,
+  declinedCount,
   anyFilterActive,
 }: {
   programs: { slug: string; name: string }[];
   programSlug: string | null;
   query: string;
+  /** Showing declined applications instead of the affiliates. */
+  declined: boolean;
+  declinedCount: number;
   anyFilterActive: boolean;
 }) {
   const router = useRouter();
@@ -107,6 +112,36 @@ export function AffiliateFilters({
               >
                 <Check className={programSlug === p.slug ? "opacity-100" : "opacity-0"} />
                 <span className="truncate">{p.name}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+
+      {(declined || declinedCount > 0) && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="outline" className="cursor-pointer justify-between gap-1.5" />}
+          >
+            <span className={declined ? "font-medium" : "text-muted-foreground"}>
+              {declined ? "Declined" : "Affiliates"}
+            </span>
+            <ChevronDown className="opacity-60" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-40">
+            {[
+              { label: "Affiliates", value: null },
+              { label: "Declined", value: "declined" },
+            ].map((option) => (
+              <DropdownMenuItem
+                key={option.label}
+                className="cursor-pointer"
+                render={
+                  <button type="button" onClick={() => push({ status: option.value })} className="w-full" />
+                }
+              >
+                <Check className={(option.value !== null) === declined ? "opacity-100" : "opacity-0"} />
+                <span>{option.label}</span>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

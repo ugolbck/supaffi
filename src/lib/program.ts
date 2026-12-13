@@ -22,6 +22,8 @@ export type ProgramInput = {
   discountLabel?: string | null;
   /** Left out by onboarding too. Only on with a discount. */
   linkDiscount?: boolean;
+  /** Left out by onboarding too. Public signups wait for the Owner's approval. */
+  approveAffiliates?: boolean;
 };
 
 /**
@@ -125,6 +127,7 @@ export async function listProgramsForMerchant(
     discountLabel: string | null;
     linkDiscount: boolean;
     minimumPayout: string | null;
+    approveAffiliates: boolean;
     affiliateCount: number;
   }[]
 > {
@@ -146,7 +149,9 @@ export async function listProgramsForMerchant(
       discountLabel: true,
       linkDiscount: true,
       minimumPayout: true,
-      _count: { select: { affiliates: true } },
+      approveAffiliates: true,
+      // Affiliates who can earn: applications are not in a program yet.
+      _count: { select: { affiliates: { where: { status: "ACTIVE" } } } },
     },
     orderBy: { createdAt: "asc" },
   });
@@ -235,6 +240,8 @@ export type ProgramForSignup = {
   attributionWindowDays: number;
   /** What a customer using one of the affiliate's codes gets. Null: no codes. */
   discountLabel: string | null;
+  /** A public signup waits for the Owner to approve it. */
+  approveAffiliates: boolean;
 };
 
 export async function getProgramForSignup(
@@ -254,6 +261,7 @@ export async function getProgramForSignup(
       attributionWindowDays: true,
       discountRef: true,
       discountLabel: true,
+      approveAffiliates: true,
     },
   });
   if (!program) return null;

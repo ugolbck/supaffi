@@ -55,6 +55,7 @@ export function TermsForm({
   initial = TERMS_DEFAULTS,
   askName = true,
   signupOpen,
+  approveAffiliates = false,
   askMinimum = false,
   discount,
   submitLabel,
@@ -65,6 +66,8 @@ export function TermsForm({
   askName?: boolean;
   /** Shown only where it is set: onboarding's first program is always open. */
   signupOpen?: boolean;
+  /** Shown with `signupOpen`. */
+  approveAffiliates?: boolean;
   /** Off in onboarding, which keeps the first program short. */
   askMinimum?: boolean;
   /** Left out where there is no Stripe key to list coupons with yet. */
@@ -202,6 +205,15 @@ export function TermsForm({
             <Checkbox name="signupOpen" defaultChecked={signupOpen} className="cursor-pointer" />
             <Term tip="When off, people can join only by invite.">
               Public signup
+            </Term>
+          </label>
+        )}
+
+        {signupOpen !== undefined && (
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+            <Checkbox name="approveAffiliates" defaultChecked={approveAffiliates} className="cursor-pointer" />
+            <Term tip="People who sign up wait for you to approve them. Invites skip this.">
+              Approve new affiliates
             </Term>
           </label>
         )}

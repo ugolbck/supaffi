@@ -4,6 +4,7 @@ import { listMerchantsForOwner } from "@/lib/merchant";
 import { getCommissionTotals } from "@/lib/commission";
 import { getTrackingStatus } from "@/lib/tracking";
 import { countPayouts } from "@/lib/analytics";
+import { countWaitingAffiliates } from "@/lib/affiliate";
 import { availableUpdate, installedVersion } from "@/lib/version";
 import { ext } from "@/extensions";
 import { staticExt } from "@/extensions/static";
@@ -36,16 +37,18 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // revalidatePath("/dashboard", "layout"), which refreshes these.
   const counted = await Promise.all(
     merchants.map(async (m): Promise<[string, Counts]> => {
-      const [totals, tracking, payouts] = await Promise.all([
+      const [totals, tracking, payouts, waiting] = await Promise.all([
         getCommissionTotals(ownerId, m.id),
         getTrackingStatus(m.id),
         countPayouts(m.id),
+        countWaitingAffiliates(m.id),
       ]);
       return [
         m.slug,
         {
           flagged: totals.find((t) => t.status === "FLAGGED")?.count ?? 0,
           payouts,
+          waiting,
           tracking,
         },
       ];

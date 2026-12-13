@@ -8,6 +8,20 @@ below is not decoration.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- Approve new affiliates. Turn on "Approve new affiliates" in a program and
+  people who sign up wait for you. You get an email for each application,
+  even with new affiliate emails off, and decide from the Affiliates page or
+  through an assistant with Read & write. Until you approve them, their link
+  records nothing and they get no promo code. A declined applicant gets a
+  short email with no reason. Invites skip the wait.
+- More sales held for review. A referral's first sale waits for you when the
+  buyer is another of your affiliates or used a throwaway email address.
+  Confirming one cancels it as fraud, dismissing it lets it earn.
+
 ## 0.12.0
 
 ### Added

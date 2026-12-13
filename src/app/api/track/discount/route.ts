@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
   const click = await db.click.findFirst({
     where: {
       referralToken: token,
-      affiliate: { merchantId: merchant.id },
+      affiliate: { merchantId: merchant.id, status: "ACTIVE" },
       promoCheckoutRef: null,
       fraudConfirmedAt: null,
       expiresAt: { gt: new Date() },

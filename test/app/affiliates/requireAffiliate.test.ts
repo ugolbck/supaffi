@@ -135,6 +135,14 @@ describe.skipIf(!hasDatabase)("requireAffiliate", () => {
     await expect(requireAffiliate()).rejects.toThrow("REDIRECT:/affiliates/login");
   });
 
+  it.each(["PENDING", "DECLINED"] as const)("sends a %s affiliate to the application page", async (status) => {
+    await db.affiliate.update({ where: { id: affiliateId }, data: { status } });
+    authMock.mockResolvedValue({ user: { id: affiliateId, role: "affiliate" } });
+    headersMock.mockResolvedValue(new Headers({ host: merchantA.domain }));
+
+    await expect(requireAffiliate()).rejects.toThrow("REDIRECT:/affiliates/application");
+  });
+
   it("returns the Affiliate and its own Merchant when the host matches", async () => {
     authMock.mockResolvedValue({ user: { id: affiliateId, role: "affiliate" } });
     headersMock.mockResolvedValue(new Headers({ host: merchantA.domain }));

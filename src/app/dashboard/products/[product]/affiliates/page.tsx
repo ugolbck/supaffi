@@ -44,7 +44,7 @@ export default async function AffiliatesPage({
   searchParams,
 }: {
   params: Promise<{ product: string }>;
-  searchParams: Promise<{ program?: string; q?: string; page?: string; affiliate?: string; invite?: string }>;
+  searchParams: Promise<{ program?: string; q?: string; page?: string; affiliate?: string; invite?: string; status?: string }>;
 }) {
   const { product } = await params;
   const query = await searchParams;
@@ -66,8 +66,9 @@ export default async function AffiliatesPage({
   const filters = {
     programId: filterProgram?.id ?? null,
     query: query.q ?? null,
+    declined: query.status === "declined",
   };
-  const anyFilterActive = Boolean(filters.programId || filters.query);
+  const anyFilterActive = Boolean(filters.programId || filters.query || filters.declined);
 
   const [{ rows, total }, signals, metrics] = await Promise.all([
     listAffiliatesForMerchant(ownerId, merchant.id, filters, {
@@ -100,6 +101,7 @@ export default async function AffiliatesPage({
     const current: Record<string, string | null> = {
       program: programSlug,
       q: filters.query,
+      status: filters.declined ? "declined" : null,
       page: page > 1 ? String(page) : null,
       ...changes,
     };
@@ -128,6 +130,7 @@ export default async function AffiliatesPage({
       name: row.name,
       email: row.email,
       referralCode: row.referralCode,
+      status: row.status,
       programName: row.programName,
       clicks: row.clicks,
       conversions: row.conversions,
@@ -162,6 +165,7 @@ export default async function AffiliatesPage({
       id: selected.id,
       name: selected.name,
       email: selected.email,
+      status: selected.status,
       joinedAt: formatDate(selected.createdAt),
       programId: selected.programId,
       programName: selected.programName,
@@ -234,13 +238,15 @@ export default async function AffiliatesPage({
     <Page>
       <PageTitle
         title="Affiliates"
-        subtitle={`${signals.total} in ${programCount}`}
+        subtitle={`${signals.total} in ${programCount}${signals.waiting > 0 ? `, ${signals.waiting} waiting` : ""}`}
         actions={
           <>
             <AffiliateFilters
               programs={programs.map((p) => ({ slug: p.slug, name: p.name }))}
               programSlug={programSlug}
               query={filters.query ?? ""}
+              declined={filters.declined}
+              declinedCount={signals.declined}
               anyFilterActive={anyFilterActive}
             />
             {programs.length > 0 ? inviteControl(undefined, query.invite === "1") : toolbarNewProgramButton}
@@ -255,6 +261,7 @@ export default async function AffiliatesPage({
           rows={view}
           selectedId={selected?.id ?? null}
           filtered={anyFilterActive}
+          product={{ id: merchant.id, slug: merchant.slug }}
           emptyAction={
             programs.length === 0 ? (
               newProgramButton

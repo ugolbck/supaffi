@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import type { CommissionStatus } from "@/lib/commission";
-import { voidReasonText, flagReasonText } from "@/lib/commissionReason";
+import { voidReasonText, flagReasonText, isSelfReferralFlag } from "@/lib/commissionReason";
 import { confirmFraudAction, dismissFlagAction, voidAction } from "./commissionActions";
 
 /**
@@ -159,18 +159,23 @@ export function CommissionSheet({
   const confirmedNote =
     !commission.isAdjustment &&
     commission.selfReferralConfirmed === true &&
-    !(commission.status === "VOIDED" && commission.voidReason === "confirmed self-referral");
+    !(
+      commission.status === "VOIDED" &&
+      (commission.voidReason === "confirmed self-referral" || commission.voidReason === "confirmed fraud")
+    );
+  // A sale held for another reason than a self referral is confirmed as fraud.
+  const fraud = flag !== null && !isSelfReferralFlag(commission.flagReason);
 
   // Loud only where the checks asked for a decision; anywhere else it is a
   // quiet way to report one they missed.
   const confirmForm = (variant: "destructive" | "link") => (
     <ConfirmedForm
       action={confirmFraudAction.bind(null, listHref, product, commission.id)}
-      label={variant === "destructive" ? "Confirm self referral" : "Report self referral"}
+      label={variant === "destructive" ? (fraud ? "Confirm fraud" : "Confirm self referral") : "Report self referral"}
       variant={variant}
-      title="Confirm self referral?"
+      title={fraud ? "Confirm fraud?" : "Confirm self referral?"}
       description="Every unpaid commission from this referral is cancelled, and it earns nothing more."
-      confirmLabel="Confirm self referral"
+      confirmLabel={fraud ? "Confirm fraud" : "Confirm self referral"}
     />
   );
 

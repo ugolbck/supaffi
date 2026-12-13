@@ -6,7 +6,9 @@ import { listMerchantsForOwner } from "@/lib/merchant";
 import { createProgram, listProgramsForMerchant, programDiscount, updateProgram, couponsForProgramForm } from "@/lib/program";
 import { validateProgramInput, type ProgramFormValues } from "@/lib/programValidation";
 import {
+  decideAffiliate,
   findOwnedAffiliate,
+  countWaitingAffiliates,
   getAffiliateDetails,
   listAffiliatePayments,
   listAffiliatesForMerchant,
@@ -196,6 +198,7 @@ function registerReadTools(server: McpServer, ownerId: string) {
           thisWindow: metrics.current.amounts,
           previousWindow: metrics.previous,
           newAffiliates: metrics.signups,
+          applicationsWaiting: await countWaitingAffiliates(p.id),
           owedToAffiliates: owed.owed,
           payableNow: owed.payableNow,
           paidAllTime: metrics.paid,
@@ -234,23 +237,24 @@ function registerReadTools(server: McpServer, ownerId: string) {
     {
       title: "List affiliates",
       description:
-        "A product's affiliates, those with the most sales first: program, commission rate, clicks, sales and money earned per currency, and their main referral link. Filter by program or search by name, email or referral code.",
+        "A product's affiliates, applications waiting for approval first, then those with the most sales: status, program, commission rate, clicks, sales and money earned per currency, and their main referral link. Filter by program or search by name, email or referral code. Declined applications are listed only with declined: true.",
       inputSchema: z.object({
         product,
         program: id("Only this program, by id or slug").optional(),
+        declined: z.boolean().optional().describe("List declined applications instead"),
         search: z.string().max(200).optional().describe("Matches a name, an email or a referral code"),
         page,
       }),
       annotations: READ,
     },
-    ({ product: ref, program, search, page: at = 1 }) =>
+    ({ product: ref, program, search, declined, page: at = 1 }) =>
       run(async () => {
         const p = await ownedProduct(ownerId, ref);
         const programId = program ? (await ownedProgram(p.id, program)).id : null;
         const { rows, total } = await listAffiliatesForMerchant(
           ownerId,
           p.id,
-          { programId, query: search ?? null },
+          { programId, query: search ?? null, declined: declined ?? false },
           { page: at, pageSize: PAGE_SIZE }
         );
         return {
@@ -259,6 +263,7 @@ function registerReadTools(server: McpServer, ownerId: string) {
             id: a.id,
             name: a.name,
             email: a.email,
+            status: a.status,
             program: { id: a.programId, name: a.programName },
             commissionRatePercent: a.commissionRate,
             rateIsCustom: a.rateIsOverride,
@@ -298,6 +303,7 @@ function registerReadTools(server: McpServer, ownerId: string) {
           id: a.id,
           name: a.name,
           email: a.email,
+          status: a.status,
           joinedAt: a.createdAt,
           hasPassword: a.hasPassword,
           payout: payoutMethod(a.payoutDetails),
@@ -468,6 +474,7 @@ const programFields = {
   holdingPeriodDays: z.number().int().min(1).max(3650).describe("How long a commission waits before it can be paid, to cover refunds"),
   minimumPayout: z.number().min(0).nullable().optional().describe("Smallest balance paid out, in the currency's major units. null or 0 for none."),
   signupOpen: z.boolean().describe("Whether anyone with the signup link can join. Closed: only affiliates you move in or invite."),
+  approveAffiliates: z.boolean().optional().describe("Whether people who sign up wait for your approval before they can earn. Invited affiliates skip it. Defaults to false."),
   discount: z.string().max(200).nullable().optional().describe("A coupon id from list_discounts that the program's promo codes give customers. null removes it."),
 };
 
@@ -485,6 +492,7 @@ async function programInput(
     holdingPeriodDays: number;
     minimumPayout?: number | null;
     signupOpen: boolean;
+    approveAffiliates?: boolean;
     discount?: string | null;
   }
 ) {
@@ -505,7 +513,12 @@ async function programInput(
     if (picked.error !== null) throw new ToolError(picked.error);
     coupon = { discountRef: picked.discountRef, discountLabel: picked.discountLabel };
   }
-  return { ...result.parsed, signupOpen: input.signupOpen, ...coupon };
+  return {
+    ...result.parsed,
+    signupOpen: input.signupOpen,
+    ...(input.approveAffiliates !== undefined ? { approveAffiliates: input.approveAffiliates } : {}),
+    ...coupon,
+  };
 }
 
 function registerWriteTools(server: McpServer, principal: ApiKeyPrincipal) {
@@ -555,6 +568,7 @@ function registerWriteTools(server: McpServer, principal: ApiKeyPrincipal) {
           holdingPeriodDays: changes.holdingPeriodDays ?? current.holdingPeriodDays,
           minimumPayout: changes.minimumPayout !== undefined ? changes.minimumPayout : current.minimumPayout === null ? null : Number(current.minimumPayout),
           signupOpen: changes.signupOpen ?? current.signupOpen,
+          approveAffiliates: changes.approveAffiliates ?? current.approveAffiliates,
           ...(changes.discount !== undefined ? { discount: changes.discount } : {}),
         };
         await updateProgram(ownerId, p.id, program.id, await programInput(ownerId, p.id, program.id, merged));
@@ -616,6 +630,42 @@ function registerWriteTools(server: McpServer, principal: ApiKeyPrincipal) {
           }
         }
         return { program: program.name, results };
+      })
+  );
+
+  server.registerTool(
+    "approve_affiliate",
+    {
+      title: "Approve affiliate",
+      description:
+        "Approves an application (a PENDING affiliate), or takes back a decline. From then on their link tracks clicks and they earn. They get the welcome email when the product's email is on.",
+      inputSchema: z.object({ product, affiliate: id("The affiliate's id, from list_affiliates") }),
+      annotations: WRITE,
+    },
+    ({ product: ref, affiliate }) =>
+      write(async () => {
+        const p = await ownedProduct(ownerId, ref);
+        const a = await affiliateOf(ownerId, p.id, affiliate);
+        if (!(await decideAffiliate(ownerId, p.id, a.id, "approve"))) throw new ToolError("This affiliate is already active.");
+        return { affiliate: a.id, status: "ACTIVE" };
+      })
+  );
+
+  server.registerTool(
+    "decline_affiliate",
+    {
+      title: "Decline affiliate",
+      description:
+        "Declines an application (a PENDING affiliate). They cannot use the affiliate dashboard and their link never tracks. Only an application can be declined, not an active affiliate. approve_affiliate takes it back.",
+      inputSchema: z.object({ product, affiliate: id("The affiliate's id, from list_affiliates") }),
+      annotations: WRITE,
+    },
+    ({ product: ref, affiliate }) =>
+      write(async () => {
+        const p = await ownedProduct(ownerId, ref);
+        const a = await affiliateOf(ownerId, p.id, affiliate);
+        if (!(await decideAffiliate(ownerId, p.id, a.id, "decline"))) throw new ToolError("Only an application waiting for approval can be declined.");
+        return { affiliate: a.id, status: "DECLINED" };
       })
   );
 
@@ -745,7 +795,7 @@ function registerWriteTools(server: McpServer, principal: ApiKeyPrincipal) {
     {
       title: "Confirm self referral",
       description:
-        "Rules that a commission's referral was the affiliate buying through their own link. Voids every unpaid commission from that referral and stops it earning again. Cannot be undone.",
+        "Rules that a commission's referral was the affiliate buying through their own link, or for a sale flagged for another reason, that it was fraud. Voids every unpaid commission from that referral and stops it earning again. Cannot be undone.",
       inputSchema: z.object({ product, commission: id("The commission's id") }),
       annotations: DESTRUCTIVE,
     },

@@ -45,9 +45,12 @@ const MERCHANT_FOR_CODES = { paymentProvider: true, paymentKeyEnc: true, payment
 async function ownedAffiliate(ownerId: string, merchantId: string, affiliateId: string) {
   return db.affiliate.findFirst({
     where: { id: affiliateId, merchantId, merchant: { ownerId } },
-    select: { id: true, merchant: { select: { id: true, ...MERCHANT_FOR_CODES } } },
+    select: { id: true, status: true, merchant: { select: { id: true, ...MERCHANT_FOR_CODES } } },
   });
 }
+
+/** A code credits its affiliate, so one who is not approved gets none. */
+const NOT_APPROVED: PromoCodeResult = { ok: false, error: "Approve this affiliate first" };
 
 export async function addPromoCode(
   ownerId: string,
@@ -61,6 +64,7 @@ export async function addPromoCode(
 
   const affiliate = await ownedAffiliate(ownerId, merchantId, affiliateId);
   if (!affiliate) return { ok: false, error: "Affiliate not found" };
+  if (affiliate.status !== "ACTIVE") return NOT_APPROVED;
   const ready = codesFor(affiliate.merchant);
   if (!("codes" in ready)) return ready;
 
@@ -105,6 +109,7 @@ async function issue(affiliateId: string, rawCode: string): Promise<PromoCodeRes
     where: { id: affiliateId },
     select: {
       merchantId: true,
+      status: true,
       merchant: { select: { ownerId: true, ...MERCHANT_FOR_CODES } },
       program: { select: { discountRef: true, discountLabel: true } },
       promoCodes: { where: { issued: true, ...ACTIVE }, select: { id: true } },
@@ -112,6 +117,7 @@ async function issue(affiliateId: string, rawCode: string): Promise<PromoCodeRes
     },
   });
   if (!affiliate) return { ok: false, error: "Affiliate not found" };
+  if (affiliate.status !== "ACTIVE") return NOT_APPROVED;
   const { discountRef, discountLabel } = affiliate.program;
   if (!discountRef) return { ok: false, error: "This program has no discount" };
   if (affiliate.promoCodes.length > 0) return { ok: false, error: "There is already a code", reason: "hasCode" };
@@ -334,12 +340,13 @@ async function resolveLinkDiscount(affiliateId: string, now: number, make: boole
   const affiliate = await db.affiliate.findUnique({
     where: { id: affiliateId },
     select: {
+      status: true,
       merchant: { select: { ownerId: true, paymentKeyEnc: true } },
       program: { select: { linkDiscount: true, discountRef: true, discountLabel: true } },
       links: { where: { isPrimary: true }, select: { code: true }, take: 1 },
     },
   });
-  if (!affiliate) return null;
+  if (!affiliate || affiliate.status !== "ACTIVE") return null;
   const { linkDiscount, discountRef, discountLabel } = affiliate.program;
   if (!linkDiscount || !discountRef) return null;
 

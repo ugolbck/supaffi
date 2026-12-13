@@ -189,6 +189,15 @@ describe.skipIf(!hasDatabase)("createAffiliateSignup", () => {
     expect(signInMock).toHaveBeenCalledTimes(2);
   });
 
+  it("holds a public signup for approval when the program approves new affiliates", async () => {
+    await db.program.updateMany({ where: { slug: programSlug }, data: { approveAffiliates: true } });
+    referralCodeQueue.push("sarah");
+    await createAffiliateSignup(programSlug, { error: "" }, formDataFor("Sarah", "sarah@example.com"));
+
+    const affiliate = await db.affiliate.findFirstOrThrow({ where: { merchantId, email: "sarah@example.com" } });
+    expect(affiliate.status).toBe("PENDING");
+  });
+
   it("does not stamp a password change at signup, so the session it starts is kept", async () => {
     referralCodeQueue.push("sarah");
     await createAffiliateSignup(programSlug, { error: "" }, formDataFor("Sarah", "sarah@example.com"));

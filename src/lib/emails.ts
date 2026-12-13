@@ -139,10 +139,45 @@ export function newSaleEmail(args: {
   });
 }
 
+/** A new application to a program that approves new affiliates. */
+export function applicationEmail(args: {
+  to: string;
+  product: string;
+  affiliate: { name: string | null; email: string };
+  program: string;
+  href: string | null;
+}): OutgoingEmail {
+  const name = nameOf(args.affiliate);
+  return render({
+    to: args.to,
+    product: args.product,
+    subject: `${name} applied to your affiliate program`,
+    heading: `${name} applied`,
+    lines: [
+      { text: `${args.affiliate.email} applied to ${args.program}.` },
+      { text: "They can't share a link until you approve them." },
+    ],
+    button: args.href ? { label: "Review application", href: args.href } : null,
+  });
+}
+
+/** The Owner declined an application. No reason is given. */
+export function declinedEmail(args: { to: string; product: string }): OutgoingEmail {
+  return render({
+    to: args.to,
+    product: args.product,
+    subject: `Your application to the ${args.product} affiliate program`,
+    heading: "Your application was not accepted",
+    lines: [{ text: `${args.product} decided not to add you to their affiliate program.` }],
+  });
+}
+
 export function flaggedSaleEmail(args: {
   to: string;
   product: string;
   affiliate: { name: string | null; email: string };
+  /** Why the sale is held, from flagReasonText. */
+  reason: string | null;
   commission: string;
   href: string | null;
 }): OutgoingEmail {
@@ -153,7 +188,7 @@ export function flaggedSaleEmail(args: {
     subject: `Check a sale from ${name}`,
     heading: `A sale from ${name} needs a look`,
     lines: [
-      { text: `${name} may have bought through their own link.` },
+      { text: args.reason ? `${args.reason}.` : `${name} may have bought through their own link.` },
       { text: `The ${args.commission} commission is not paid until you review it.` },
     ],
     button: args.href ? { label: "Review sale", href: args.href } : null,

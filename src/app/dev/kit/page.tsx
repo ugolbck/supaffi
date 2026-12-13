@@ -771,6 +771,7 @@ const D_AFFILIATES: AffiliateRowView[] = [
     name: "Marguerite Vandenbroucke-Delacroix",
     email: "marguerite@vandenbroucke-delacroix.example",
     referralCode: "marguerite",
+    status: "ACTIVE",
     programName: "Standard",
     clicks: 1284,
     conversions: 41,
@@ -787,6 +788,7 @@ const D_AFFILIATES: AffiliateRowView[] = [
     name: "Ines Okonkwo",
     email: "ines@okonkwo.example",
     referralCode: "ines",
+    status: "ACTIVE",
     programName: "Standard",
     clicks: 312,
     conversions: 11,
@@ -803,6 +805,7 @@ const D_AFFILIATES: AffiliateRowView[] = [
     name: null,
     email: "sarah@northwind.example",
     referralCode: "northwind",
+    status: "ACTIVE",
     programName: "VIP",
     clicks: 96,
     conversions: 3,
@@ -821,6 +824,7 @@ const D_AFFILIATES: AffiliateRowView[] = [
     name: "Kaito Nakamura-Thibodeaux",
     email: "kaito@nakamura-thibodeaux.example",
     referralCode: "kaito",
+    status: "ACTIVE",
     programName: "One time",
     clicks: 58,
     conversions: 6,
@@ -840,6 +844,7 @@ function DAffiliateTable() {
     <div className="flex flex-col rounded-(--radius) border border-black/[0.08] bg-elevated">
       <AffiliateTable
         rows={D_AFFILIATES}
+        product={{ id: "m1", slug: "kit" }}
         selectedId={null}
         filtered={false}
         emptyAction={null}
@@ -1263,6 +1268,7 @@ function BAffiliateSheet() {
         id: "aff_kit",
         name: "Sarah Jones",
         email: "sarah@example.com",
+        status: "ACTIVE",
         joinedAt: "12 Aug",
         programId: "p1",
         programName: "Standard",

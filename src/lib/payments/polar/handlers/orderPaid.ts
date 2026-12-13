@@ -14,6 +14,7 @@ import {
   referredSubscriptionFor,
 } from "@/lib/worker/referredSubscription";
 import { checkSelfReferralEmail } from "@/lib/worker/selfReferral";
+import { heldSaleReason } from "@/lib/worker/heldSale";
 import { hasPolarExclusionFlag, polarPaidAmount, type PolarOrder } from "@/lib/payments/polar/types";
 
 // A checkout's own order. A trial's start arrives here too, as a paid order of
@@ -64,7 +65,7 @@ async function firstOrder(merchant: Merchant, order: PolarOrder, payment: Paymen
     linkClick,
     promoCode: async () =>
       order.discount_id
-        ? db.affiliatePromoCode.findFirst({ where: { merchantId: merchant.id, promoCodeRef: order.discount_id, disabledAt: null } })
+        ? db.affiliatePromoCode.findFirst({ where: { merchantId: merchant.id, promoCodeRef: order.discount_id, disabledAt: null, affiliate: { status: "ACTIVE" } } })
         : null,
   });
   if (!click || click.fraudConfirmedAt) return;
@@ -121,7 +122,9 @@ async function earn(merchant: Merchant, click: ReferralClick, order: PolarOrder,
   const amount = computeCommissionAmount(baseMinor, order.currency, rate);
   if (amount.lte(0)) return;
 
-  const flagReason = checkSelfReferralEmail(affiliate, order.customer?.email ?? null);
+  const flagReason =
+    checkSelfReferralEmail(affiliate, order.customer?.email ?? null) ??
+    (await heldSaleReason(merchant.id, affiliate, click.id, order.customer?.email));
   // A refund Polar had already made when it sent this event is on the order.
   // One made later waits for this row (orderRefunded.ts). Polar sends no
   // dispute events, so disputes are not read.

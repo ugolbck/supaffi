@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { notifyPaid } from "@/lib/notify";
 import { MAX_NOTE, MAX_REFERENCE, MAX_SHOWN } from "@/lib/payoutLimits";
 import { parsePayoutDetails } from "@/lib/payoutMethod";
+import { isSelfReferralFlag } from "@/lib/commissionReason";
 
 export type CommissionStatus = "PENDING" | "PAYABLE" | "PAID" | "VOIDED" | "FLAGGED";
 
@@ -649,14 +650,23 @@ export async function confirmCommissionFraud(
 
   const existing = await db.commission.findFirst({
     where: { id: commissionId, adjustsCommissionId: null, affiliate: { merchantId } },
-    select: { clickId: true },
+    select: { clickId: true, status: true, flagReason: true },
   });
   if (!existing) {
     throw new Error("Commission not found, or a refund adjustment");
   }
 
   const now = new Date();
-  const confirmed = { status: "VOIDED" as const, voidedAt: now, voidReason: "confirmed self-referral" };
+  // A sale held for a reason other than a self referral (a throwaway buyer
+  // email, a buyer who is another affiliate) is confirmed as fraud, so neither
+  // ledger calls it the affiliate's own purchase. Everything else, a report on
+  // a row nothing flagged included, is the self referral it always was.
+  const fraud = existing.status === "FLAGGED" && existing.flagReason !== null && !isSelfReferralFlag(existing.flagReason);
+  const confirmed = {
+    status: "VOIDED" as const,
+    voidedAt: now,
+    voidReason: fraud ? "confirmed fraud" : "confirmed self-referral",
+  };
   await db.$transaction(async (tx) => {
     // The click first. The worker holds it for share while it checks it and
     // writes a commission, so either that row is committed before the void
@@ -702,6 +712,7 @@ const SYSTEM_VOID_REASONS: readonly string[] = [
   "chargeback",
   "partial refund",
   "confirmed self-referral",
+  "confirmed fraud",
   "refund after payout",
 ];
 

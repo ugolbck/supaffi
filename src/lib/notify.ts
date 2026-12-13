@@ -3,6 +3,8 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { isSingleAddress, productMail, type OutgoingEmail } from "@/lib/mail";
 import {
+  applicationEmail,
+  declinedEmail,
   earnedEmail,
   flaggedSaleEmail,
   newAffiliateEmail,
@@ -18,6 +20,7 @@ import { linkUrl } from "@/lib/affiliateLink";
 import { dashboardOrigin } from "@/lib/instance";
 import { originFor } from "@/lib/url";
 import { issueResetToken, LINK_TTL_MS } from "@/lib/affiliatePassword";
+import { flagReasonText } from "@/lib/commissionReason";
 
 /**
  * Queues the emails an event calls for, inside the transaction that records
@@ -93,35 +96,84 @@ export async function emailProgramInvite(merchantId: string, programId: string, 
   return true;
 }
 
-/** A new Affiliate: the Owner hears who, and the Affiliate gets their link. */
-export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promise<void> {
-  const affiliate = await tx.affiliate.findUnique({
-    where: { id: affiliateId },
+const JOINED_SELECT = {
+  id: true,
+  email: true,
+  name: true,
+  status: true,
+  customCommissionRate: true,
+  links: { where: { isPrimary: true }, select: { code: true, destinationPath: true }, take: 1 },
+  program: {
     select: {
-      id: true,
-      email: true,
       name: true,
-      customCommissionRate: true,
-      links: { where: { isPrimary: true }, select: { code: true, destinationPath: true }, take: 1 },
-      program: {
-        select: {
-          name: true,
-          defaultCommissionRate: true,
-          commissionDurationType: true,
-          commissionDurationMonths: true,
-          attributionWindowDays: true,
-          holdingPeriodDays: true,
-          discountRef: true,
-          discountLabel: true,
-        },
-      },
-      merchant: { select: { id: true, name: true, slug: true, domain: true, websiteUrl: true } },
+      defaultCommissionRate: true,
+      commissionDurationType: true,
+      commissionDurationMonths: true,
+      attributionWindowDays: true,
+      holdingPeriodDays: true,
+      discountRef: true,
+      discountLabel: true,
     },
-  });
+  },
+  merchant: { select: { id: true, name: true, slug: true, domain: true, websiteUrl: true } },
+} satisfies Prisma.AffiliateSelect;
+
+type JoinedAffiliate = Prisma.AffiliateGetPayload<{ select: typeof JOINED_SELECT }>;
+
+/** The Affiliate's link and terms, sent once they can earn. */
+function welcomeFor(affiliate: JoinedAffiliate): { key: string; email: OutgoingEmail } | null {
+  const { merchant, program } = affiliate;
+  const link = affiliate.links[0];
+  // A product whose domain was taken over has no affiliate pages to link to.
+  if (!link || !merchant.domain) return null;
+  const terms = termsLine({
+    rate: Number(affiliate.customCommissionRate ?? program.defaultCommissionRate),
+    durationType: program.commissionDurationType,
+    durationMonths: program.commissionDurationMonths,
+    attributionWindowDays: program.attributionWindowDays,
+    holdingPeriodDays: program.holdingPeriodDays,
+  }).split(" · ")[0];
+  return {
+    key: `welcome:${affiliate.id}`,
+    email: welcomeEmail({
+      to: affiliate.email,
+      product: merchant.name,
+      link: linkUrl(merchant.websiteUrl, link),
+      terms,
+      discount: program.discountRef ? program.discountLabel : null,
+      href: `${originFor(merchant.domain)}/affiliates/dashboard`,
+    }),
+  };
+}
+
+/**
+ * A new Affiliate: the Owner hears who, and the Affiliate gets their link. An
+ * application waiting for approval goes to the Owner alone, whatever the new
+ * affiliates switch says, since it needs their answer; the Affiliate hears
+ * once it is given (`notifyAffiliateDecided`).
+ */
+export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promise<void> {
+  const affiliate = await tx.affiliate.findUnique({ where: { id: affiliateId }, select: JOINED_SELECT });
   if (!affiliate) return;
   const { merchant, program } = affiliate;
   const mail = await productMail(merchant.id, tx);
   if (!mail) return;
+
+  if (affiliate.status === "PENDING") {
+    await queue(tx, merchant.id, [
+      {
+        key: `applied:${affiliate.id}`,
+        email: applicationEmail({
+          to: mail.ownerEmail,
+          product: merchant.name,
+          affiliate,
+          program: program.name,
+          href: ownerLink(`/dashboard/products/${merchant.slug}/affiliates?affiliate=${affiliate.id}`),
+        }),
+      },
+    ]);
+    return;
+  }
 
   const emails: { key: string; email: OutgoingEmail }[] = [];
   if (mail.notifyNewAffiliates) {
@@ -136,29 +188,33 @@ export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promis
       }),
     });
   }
-  const link = affiliate.links[0];
-  // A product whose domain was taken over has no affiliate pages to link to.
-  if (mail.emailAffiliates && link && merchant.domain) {
-    const terms = termsLine({
-      rate: Number(affiliate.customCommissionRate ?? program.defaultCommissionRate),
-      durationType: program.commissionDurationType,
-      durationMonths: program.commissionDurationMonths,
-      attributionWindowDays: program.attributionWindowDays,
-      holdingPeriodDays: program.holdingPeriodDays,
-    }).split(" · ")[0];
-    emails.push({
-      key: `welcome:${affiliate.id}`,
-      email: welcomeEmail({
-        to: affiliate.email,
-        product: merchant.name,
-        link: linkUrl(merchant.websiteUrl, link),
-        terms,
-        discount: program.discountRef ? program.discountLabel : null,
-        href: `${originFor(merchant.domain)}/affiliates/dashboard`,
-      }),
-    });
-  }
+  const welcome = mail.emailAffiliates ? welcomeFor(affiliate) : null;
+  if (welcome) emails.push(welcome);
   await queue(tx, merchant.id, emails);
+}
+
+/**
+ * The Owner answered an application. Approved, the Affiliate gets the welcome
+ * a direct signup gets; declined, a short note. Both follow the affiliate
+ * email switch. Each is sent once: a decline taken back by an approval sends
+ * the welcome, and approving again sends nothing more.
+ */
+export async function notifyAffiliateDecided(tx: Tx, affiliateId: string, decision: "approve" | "decline"): Promise<void> {
+  const affiliate = await tx.affiliate.findUnique({ where: { id: affiliateId }, select: JOINED_SELECT });
+  if (!affiliate) return;
+  const mail = await productMail(affiliate.merchant.id, tx);
+  if (!mail?.emailAffiliates) return;
+  if (decision === "approve") {
+    const welcome = welcomeFor(affiliate);
+    if (welcome) await queue(tx, affiliate.merchant.id, [welcome]);
+    return;
+  }
+  await queue(tx, affiliate.merchant.id, [
+    {
+      key: `declined:${affiliate.id}`,
+      email: declinedEmail({ to: affiliate.email, product: affiliate.merchant.name }),
+    },
+  ]);
 }
 
 /**
@@ -179,6 +235,7 @@ export async function notifyCommission(tx: Tx, commissionId: string): Promise<vo
       currency: true,
       saleAmount: true,
       status: true,
+      flagReason: true,
       payableAt: true,
       createdAt: true,
       affiliate: {
@@ -214,6 +271,7 @@ export async function notifyCommission(tx: Tx, commissionId: string): Promise<vo
         to: mail.ownerEmail,
         product: merchant.name,
         affiliate,
+        reason: flagReasonText(commission.flagReason)?.title ?? null,
         commission: amount,
         href: ownerLink(`/dashboard/products/${merchant.slug}/commissions?status=FLAGGED&commission=${commission.id}`),
       }),

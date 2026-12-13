@@ -11,6 +11,7 @@ import { exclusionSourcesOf, retrieveInvoiceForEarning } from "@/lib/payments/st
 import { referredEarningOn } from "@/lib/payments/stripe/referredEarning";
 import { storableReferredShare } from "@/lib/worker/referredShare";
 import { checkSelfReferralEmail } from "@/lib/worker/selfReferral";
+import { heldSaleReason } from "@/lib/worker/heldSale";
 import { checkPaymentMethodOverlap, resolveBuyerFingerprint } from "@/lib/payments/stripe/selfReferral";
 import { isUniqueConstraintError } from "@/lib/prismaErrors";
 import { isTransientStripeError, stripeErrorLabel } from "@/lib/payments/stripe/errors";
@@ -291,6 +292,7 @@ export async function handleCheckoutSessionCompleted(merchant: Merchant, session
     const fingerprint = await resolveBuyerFingerprint(stripe, session);
     flagReason = await checkPaymentMethodOverlap(stripe, affiliate, fingerprint, stripeCustomerId);
   }
+  flagReason ??= await heldSaleReason(merchant.id, affiliate, click.id, session.customer_details?.email);
 
   // A refund or a dispute made before this event was processed has already
   // been and gone unapplied, so both are read back from the charge now and
@@ -398,9 +400,10 @@ async function promoCodeOn(merchant: Merchant, session: Stripe.Checkout.Session)
   // specified", Stripe docs, api/checkout/sessions/create), so at most one
   // id can match.
   // A code turned off credits nobody from then on. An issued one is inactive
-  // in Stripe too; a linked one may still be redeemable there.
+  // in Stripe too; a linked one may still be redeemable there. Nor does the
+  // code of an affiliate waiting for approval or declined.
   return db.affiliatePromoCode.findFirst({
-    where: { merchantId: merchant.id, promoCodeRef: { in: ids }, disabledAt: null },
+    where: { merchantId: merchant.id, promoCodeRef: { in: ids }, disabledAt: null, affiliate: { status: "ACTIVE" } },
   });
 }
 

@@ -36,6 +36,7 @@ type Program = {
   discountLabel: string | null;
   linkDiscount: boolean;
   minimumPayout: string | null;
+  approveAffiliates: boolean;
   affiliateCount: number;
 };
 
@@ -148,6 +149,7 @@ export default async function ProgramsPage({
           action={updateProgramAction.bind(null, productRef, editing.id)}
           initial={toFormValues(editing)}
           signupOpen={editing.signupOpen}
+          approveAffiliates={editing.approveAffiliates}
           discount={discountFor(editing)}
           listHref={base}
         />

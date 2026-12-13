@@ -126,6 +126,16 @@ describe.skipIf(!hasDatabase)("GET /api/track", () => {
     expect(await db.click.count()).toBe(0);
   });
 
+  it.each(["PENDING", "DECLINED"] as const)("404s and records no Click for an affiliate who is %s", async (status) => {
+    const a = await seedMerchantWithAffiliate("a");
+    await db.affiliate.update({ where: { id: a.affiliate.id }, data: { status } });
+
+    const res = await GET(requestFor(a.merchant.domain, a.link.code));
+
+    expect(res.status).toBe(404);
+    expect(await db.click.count()).toBe(0);
+  });
+
   it("attributes a click when the code and the Host belong to the same Merchant", async () => {
     const a = await seedMerchantWithAffiliate("a");
     await seedMerchantWithAffiliate("b"); // present to prove the match isn't accidental

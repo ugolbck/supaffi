@@ -181,6 +181,9 @@ model Program {
   // before it is offered for payment, in that currency's major units. Below
   // it the balance carries over. Null: no minimum.
   minimumPayout            Decimal?               @db.Decimal(18, 2)
+  // New affiliates from the public signup wait for the Owner to approve them.
+  // Invited, imported and owner-added affiliates start active either way.
+  approveAffiliates        Boolean                @default(false)
 
   affiliates Affiliate[]
   clicks     Click[]
@@ -207,6 +210,10 @@ model Affiliate {
   passwordChangedAt    DateTime?
   customCommissionRate Decimal?  @db.Decimal(5, 2) // overrides the default of the program a referral was made under, when set
   payoutDetails        String? // freeform for v1 (PayPal email, IBAN, etc.), Merchant reads it manually
+  // PENDING: applied to a program that approves new affiliates and waits for
+  // the Owner. Neither PENDING nor DECLINED tracks a click, earns or reaches
+  // the affiliate dashboard; only ACTIVE does.
+  status               AffiliateStatus @default(ACTIVE)
 
   links       AffiliateLink[]
   clicks      Click[]
@@ -217,6 +224,13 @@ model Affiliate {
   createdAt   DateTime              @default(now())
 
   @@unique([merchantId, email])
+}
+
+// Declared waiting first, so a list ordered by status shows applications on top.
+enum AffiliateStatus {
+  PENDING
+  ACTIVE
+  DECLINED
 }
 
 /// One shareable referral URL. An Affiliate starts with a primary link created

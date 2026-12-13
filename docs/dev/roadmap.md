@@ -44,12 +44,6 @@ provider's fee. The fee is stored on each payment as the provider reports it
 (Stripe's balance transaction, Polar's order), with a fallback rate when it
 is not reported.
 
-### Applications and sales review
-A program can hold new affiliates until the owner approves them, instead of
-choosing between open to anyone and invite only. Sales that look like fraud
-beyond a self-referral (many clicks from one address, disposable emails) are
-held in the same flagged list for the owner to confirm or dismiss.
-
 ### Claude and ChatGPT connection
 An MCP server so an owner can ask their AI assistant about the program and act
 on it: top affiliates, what is owed, flagged commissions. Read first, then the
@@ -168,3 +162,9 @@ outside or from Dependabot. No scheduled runs.
 - A code whose coupon was deleted, expired or used up at the provider is still
   filled in until the owner turns it off; Supaffi does not ask the
   provider on each click.
+- Applications and sales review, left for later: holding sales by network
+  address (many clicks or sales from one IP), spotting one buyer bought
+  through several affiliates, and removing an affiliate who is already
+  active. A renewal is never held for these reasons, only a referral's first
+  sale. The disposable domain list is bundled and only changes with a
+  release.

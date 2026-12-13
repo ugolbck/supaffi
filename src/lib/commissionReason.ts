@@ -25,6 +25,8 @@ export function voidReasonText(reason: string | null, audience: Audience): strin
       return audience === "affiliate"
         ? "Your own purchase"
         : "You confirmed they bought through their own link";
+    case "confirmed fraud":
+      return audience === "affiliate" ? "Removed by the program owner" : "You confirmed the sale as fraud";
     case DEFAULT_OWNER_VOID:
       return audience === "affiliate" ? "Removed by the program owner" : "Cancelled by you";
     case "refund after payout":
@@ -41,8 +43,27 @@ export function voidReasonText(reason: string | null, audience: Audience): strin
   }
 }
 
+/**
+ * Whether a flag says the affiliate may have bought from themselves, as
+ * opposed to a sale held for another reason (src/lib/worker/heldSale.ts).
+ * Confirming one is a self referral; confirming the other is fraud.
+ */
+export function isSelfReferralFlag(reason: string | null): boolean {
+  return reason === "card" || Boolean(reason?.startsWith("email:"));
+}
+
 export function flagReasonText(reason: string | null): { title: string; evidence: string[] } | null {
   if (!reason) return null;
+
+  if (reason.startsWith("disposable:")) {
+    const buyer = reason.slice("disposable:".length);
+    if (buyer) return { title: "The buyer used a throwaway email address", evidence: [`Buyer ${buyer}`] };
+  }
+
+  if (reason.startsWith("affiliate:")) {
+    const buyer = reason.slice("affiliate:".length);
+    if (buyer) return { title: "The buyer is another of your affiliates", evidence: [`Buyer ${buyer}`] };
+  }
 
   if (reason === "card") {
     return { title: "The buyer paid with a card the affiliate has used", evidence: [] };

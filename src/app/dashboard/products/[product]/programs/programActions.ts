@@ -23,7 +23,14 @@ function read(formData: FormData) {
     minimumPayout: String(formData.get("minimumPayout") ?? ""),
   });
   if (result.error !== null) return result;
-  return { error: null, parsed: { ...result.parsed, signupOpen: formData.get("signupOpen") === "on" } };
+  return {
+    error: null,
+    parsed: {
+      ...result.parsed,
+      signupOpen: formData.get("signupOpen") === "on",
+      approveAffiliates: formData.get("approveAffiliates") === "on",
+    },
+  };
 }
 
 /**
