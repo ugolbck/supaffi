@@ -6,10 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Field, FormCard } from "@/components/Field";
 import { Term } from "@/components/Term";
 import { NO_DISCOUNT, type ProgramFormValues } from "@/lib/programValidation";
 import type { CouponList } from "@/lib/coupon";
+import { MAX_TIERS } from "@/lib/rewards";
+import { Plus, X } from "lucide-react";
 
 type Action = (prev: { error: string }, formData: FormData) => Promise<{ error: string }>;
 
@@ -23,12 +26,17 @@ export const TERMS_DEFAULTS: ProgramFormValues = {
 };
 
 // Passed to the Select as `items` so the trigger shows the sentence rather
-// than the raw enum name it submits.
-const DURATIONS: Record<string, string> = {
-  FOREVER: "of every payment, forever",
-  FIXED_MONTHS: "of every payment, for a set time",
-  ONE_TIME: "of the first payment only",
-};
+// than the raw enum name it submits. A fixed amount is paid "on" a payment.
+function durations(of: string): Record<string, string> {
+  return {
+    FOREVER: `${of} every payment, forever`,
+    FIXED_MONTHS: `${of} every payment, for a set time`,
+    ONE_TIME: `${of} the first payment only`,
+  };
+}
+
+
+type TierRow = { key: number; minCustomers: string; value: string };
 
 const NUMBER = "w-20 tabular-nums";
 
@@ -57,10 +65,13 @@ export function TermsForm({
   signupOpen,
   askMinimum = false,
   discount,
+  askReward = false,
   submitLabel,
 }: {
   action: Action;
   initial?: ProgramFormValues;
+  /** Off in onboarding, which pays a percentage and has no tiers. */
+  askReward?: boolean;
   /** Off in onboarding: the first program takes the product's name. */
   askName?: boolean;
   /** Shown only where it is set: onboarding's first program is always open. */
@@ -73,6 +84,13 @@ export function TermsForm({
 }) {
   const [state, formAction, pending] = useActionState(action, { error: "" });
   const [duration, setDuration] = useState(initial.commissionDurationType);
+  const [type, setType] = useState(initial.commissionType ?? "PERCENTAGE");
+  const [currency, setCurrency] = useState((initial.fixedCurrency || "usd").toUpperCase());
+  const [tiers, setTiers] = useState<TierRow[]>(() =>
+    (initial.tiers ?? []).map((t, key) => ({ key, ...t }))
+  );
+  const fixed = askReward && type === "FIXED";
+  const DURATIONS = durations(fixed ? "on" : "of");
 
   return (
     <form action={formAction} className="flex flex-col gap-6">
@@ -83,9 +101,28 @@ export function TermsForm({
           </Field>
         )}
 
-        <Field label="Commission" htmlFor="program-rate">
+        {/* A percentage or a fixed amount, switched from the label row
+            rather than from a field of its own. */}
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-baseline justify-between gap-4">
+            <Label htmlFor={fixed ? "program-amount" : "program-rate"}>Commission</Label>
+            {askReward && (
+              <>
+                <input type="hidden" name="commissionType" value={type} />
+                <button
+                  type="button"
+                  onClick={() => setType(fixed ? "PERCENTAGE" : "FIXED")}
+                  className="cursor-pointer text-[13px] text-muted-foreground underline-offset-[3px] hover:text-foreground hover:underline"
+                >
+                  {fixed ? "Use a percentage" : "Use a fixed amount"}
+                </button>
+              </>
+            )}
+          </div>
           <div className="flex items-center gap-2">
-            <div className="relative shrink-0">
+            {/* Kept on the page while hidden, so switching back to a
+                percentage finds the rate where it was. */}
+            <div className={fixed ? "hidden" : "relative shrink-0"}>
               <Input
                 id="program-rate"
                 name="defaultCommissionRate"
@@ -94,13 +131,39 @@ export function TermsForm({
                 max="100"
                 step="1"
                 defaultValue={initial.defaultCommissionRate}
-                required
+                required={!fixed}
+                // Not submitted with a fixed amount, which keeps the stored rate.
+                disabled={fixed}
                 className="w-24 pr-7 tabular-nums"
               />
               <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
                 %
               </span>
             </div>
+            {fixed && (
+              <>
+                <Input
+                  id="program-amount"
+                  name="fixedAmount"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  defaultValue={initial.fixedAmount ?? ""}
+                  placeholder="10.00"
+                  required
+                  className="w-24 tabular-nums"
+                />
+                <Input
+                  name="fixedCurrency"
+                  aria-label="Currency"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                  maxLength={3}
+                  required
+                  className="w-16 uppercase"
+                />
+              </>
+            )}
             <Select
               name="commissionDurationType"
               items={DURATIONS}
@@ -119,7 +182,14 @@ export function TermsForm({
               </SelectContent>
             </Select>
           </div>
-        </Field>
+          {fixed && (
+            <p className="mt-1.5 text-[13px] text-muted-foreground">
+              Sales in a currency other than {currency || "this one"} earn nothing.
+            </p>
+          )}
+        </div>
+
+        {askReward && <Tiers rows={tiers} setRows={setTiers} unit={fixed ? currency : "%"} />}
 
         {duration === "FIXED_MONTHS" && (
           <Field label="Number of months" htmlFor="program-months">
@@ -218,6 +288,94 @@ export function TermsForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Up to three higher rewards, each reached at a number of paying customers.
+ * Rows submit in pairs; the server checks they climb.
+ */
+function Tiers({
+  rows,
+  setRows,
+  unit,
+}: {
+  rows: TierRow[];
+  setRows: (rows: TierRow[]) => void;
+  /** "%" or the fixed amount's currency code. */
+  unit: string;
+}) {
+  const update = (key: number, change: Partial<TierRow>) =>
+    setRows(rows.map((row) => (row.key === key ? { ...row, ...change } : row)));
+  const add = () => setRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, minCustomers: "", value: "" }]);
+
+  // No tiers: one quiet button, not an empty section.
+  if (rows.length === 0) {
+    return (
+      <div>
+        <Button type="button" variant="ghost" size="sm" className="-ml-2 cursor-pointer text-muted-foreground" onClick={add}>
+          <Plus data-icon="inline-start" /> Add a tier
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <Field label={<Term tip="A higher commission once an affiliate has this many paying customers.">Tiers</Term>}>
+      <div className="flex flex-col gap-2">
+        {rows.map((row, i) => (
+          <div key={row.key} className="flex items-center gap-2 text-sm">
+            <span className="shrink-0 text-muted-foreground">From</span>
+            <Input
+              name="tierCustomers"
+              type="number"
+              min="1"
+              step="1"
+              value={row.minCustomers}
+              onChange={(e) => update(row.key, { minCustomers: e.target.value })}
+              aria-label={`Tier ${i + 1} paying customers`}
+              required
+              className={NUMBER}
+            />
+            <span className="shrink-0 text-muted-foreground">customers</span>
+            <Input
+              name="tierValue"
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={row.value}
+              onChange={(e) => update(row.key, { value: e.target.value })}
+              aria-label={`Tier ${i + 1} commission`}
+              required
+              className="w-24 tabular-nums"
+            />
+            <span className="shrink-0 text-muted-foreground">{unit}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="ml-auto cursor-pointer"
+              aria-label={`Remove tier ${i + 1}`}
+              onClick={() => setRows(rows.filter((r) => r.key !== row.key))}
+            >
+              <X />
+            </Button>
+          </div>
+        ))}
+        {rows.length < MAX_TIERS && (
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              className="cursor-pointer"
+              onClick={add}
+            >
+              <Plus data-icon="inline-start" /> Add a tier
+            </Button>
+          </div>
+        )}
+      </div>
+    </Field>
   );
 }
 

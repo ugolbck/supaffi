@@ -31,6 +31,8 @@ export type OverviewView = {
   referralUrl: string | null;
   /** What they earn under, as one line. See `termsLine`. */
   terms: string;
+  /** How many paying customers they have and what the next tier needs. Null: no tiers. */
+  tierProgress?: string | null;
   /** Their promo code, or the claim for one. Null when the program offers none. */
   promoCode: PromoCodeOffer;
   recent: AffiliateCommissionRow[];
@@ -98,6 +100,7 @@ function Referrals({ total, active }: { total: number; active: number }) {
 export function OverviewScreen({
   referralUrl,
   terms,
+  tierProgress = null,
   promoCode,
   recent,
   series,
@@ -144,6 +147,11 @@ export function OverviewScreen({
                 <span className="text-right text-[13px] text-muted-foreground tabular-nums text-pretty">{terms}</span>
               </div>
               <CopyField value={referralUrl} />
+              {tierProgress && (
+                <p data-testid="tier-progress" className="text-[13px] text-muted-foreground">
+                  {tierProgress}
+                </p>
+              )}
             </div>
           )}
           {promoCode && <PromoCodeBox offer={promoCode} />}

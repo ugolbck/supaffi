@@ -4,7 +4,9 @@ import { isUniqueConstraintError } from "@/lib/prismaErrors";
 import { recordTrackingVerified } from "@/lib/tracking";
 import { REFERRAL_CLIENT_REFERENCE_PREFIX, REFERRAL_METADATA_KEY } from "@/lib/referral";
 import { linkClickFor, referralThrough, REFERRAL_INCLUDE, type ReferralClick } from "@/lib/worker/attribution";
-import { commissionRateFor, computeCommissionAmount, computePayableAt, saleAmountFor, type PaymentRef } from "@/lib/worker/commission";
+import { commissionAmountFor, computePayableAt, saleAmountFor, type PaymentRef } from "@/lib/worker/commission";
+import { rewardForSale } from "@/lib/worker/reward";
+import { rewardCanEarn } from "@/lib/rewards";
 import { commissionFieldsAtCreation } from "@/lib/worker/paymentState";
 import { createCommissionUnlessSelfReferral } from "@/lib/worker/recordCommission";
 import { referralStillEarns } from "@/lib/worker/referralDuration";
@@ -110,15 +112,16 @@ async function earn(merchant: Merchant, click: ReferralClick, order: PolarOrder,
   const program = click.program;
   if (!(await referralStillEarns(merchant.id, click.id, program, payment))) return;
 
-  const rate = commissionRateFor(affiliate, program);
-  if (rate <= 0) return;
+  const livemode = !merchant.paymentSandbox;
+  const reward = await rewardForSale(affiliate, program, livemode);
+  if (!rewardCanEarn(reward, order.currency)) return;
   if (hasPolarExclusionFlag(order.metadata, order.subscription?.metadata, order.customer?.metadata)) return;
 
   // Earned on what the customer paid, after the discount and any credit from
   // their balance, before tax. Polar's own fee is not taken off, as Stripe's
   // is not.
   const baseMinor = polarPaidAmount(order);
-  const amount = computeCommissionAmount(baseMinor, order.currency, rate);
+  const amount = commissionAmountFor(reward, baseMinor, order.currency);
   if (amount.lte(0)) return;
 
   const flagReason = checkSelfReferralEmail(affiliate, order.customer?.email ?? null);
@@ -136,7 +139,7 @@ async function earn(merchant: Merchant, click: ReferralClick, order: PolarOrder,
         paymentRef: order.id,
         currency: order.currency,
         saleAmount: saleAmountFor(baseMinor, order.currency),
-        livemode: !merchant.paymentSandbox,
+        livemode,
         payableAt: computePayableAt(program),
         flagReason,
         ...commissionFieldsAtCreation({ amount, flagReason, charge }),

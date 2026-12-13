@@ -239,6 +239,19 @@ describe.skipIf(!hasDatabase)("program", () => {
 
     const result = await getProgramForSignup(merchantId, slug);
     expect(result?.name).toBe("Standard");
+    expect(result?.tiers).toBeNull();
+  });
+
+  it("getProgramForSignup summarises the Program's tiers in order", async () => {
+    const { slug } = await createProgram(ownerId, merchantId, {
+      ...baseInput,
+      rewardTiers: [
+        { minCustomers: 25, value: "35" },
+        { minCustomers: 10, value: "30" },
+      ],
+    });
+
+    expect((await getProgramForSignup(merchantId, slug))?.tiers).toBe("30% from 10 paying customers · 35% from 25");
   });
 
   it("getProgramForSignup returns null for a Program whose signup is closed, and an update without the flag keeps it closed", async () => {

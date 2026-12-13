@@ -7,6 +7,7 @@ import { notifyAffiliateJoined } from "@/lib/notify";
 import { Prisma } from "@prisma/client";
 import type { CurrencyTotal } from "@/lib/analytics";
 import type { CommissionStatus } from "@/lib/commission";
+import { baseReward, formatReward } from "@/lib/rewards";
 
 // Owner-scoping is done in the query, never inferred from the route guard.
 // An Affiliate reaches an Owner only through its Merchant, so both links get
@@ -381,6 +382,8 @@ export type AffiliateListRow = {
   programSlug: string;
   /** The override when the Affiliate has one, otherwise the Program default. */
   commissionRate: string;
+  /** What the Affiliate earns, "20%" or "$10.00": the override, else the program's reward. */
+  commissionLabel: string;
   rateIsOverride: boolean;
   clicks: number;
   conversions: number;
@@ -440,7 +443,15 @@ export async function listAffiliatesForMerchant(
         customCommissionRate: true,
         createdAt: true,
         program: {
-          select: { id: true, name: true, slug: true, defaultCommissionRate: true },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            defaultCommissionRate: true,
+            commissionType: true,
+            fixedCommissionAmount: true,
+            fixedCommissionCurrency: true,
+          },
         },
       },
       // Most commissions first, so the people worth looking at lead the list.
@@ -511,6 +522,9 @@ export async function listAffiliatesForMerchant(
       programName: a.program.name,
       programSlug: a.program.slug,
       commissionRate: (a.customCommissionRate ?? a.program.defaultCommissionRate).toString(),
+      commissionLabel: formatReward(
+        a.customCommissionRate !== null ? { kind: "PERCENTAGE", rate: Number(a.customCommissionRate) } : baseReward(a.program)
+      ),
       rateIsOverride: a.customCommissionRate !== null,
       clicks: clicksById.get(a.id) ?? 0,
       conversions: conversionsById.get(a.id) ?? 0,

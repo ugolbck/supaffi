@@ -8,6 +8,23 @@ below is not decoration.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- Fixed amount commissions. A program can pay a flat amount per payment
+  instead of a percentage. The amount is set in one currency, and sales in
+  other currencies earn nothing, since Supaffi never converts. It is never
+  more than what the customer paid after discounts. A full refund cancels it
+  and a partial refund lowers it in proportion, as with a percentage.
+- Tiers. A program can pay more once an affiliate has brought a number of
+  paying customers, up to three steps. New commissions use the higher rate or
+  amount; earlier ones keep theirs. A custom rate for an affiliate still
+  replaces the program's terms. Affiliates see how many paying customers they
+  have and what the next tier needs on their dashboard.
+- The MCP program tools read and edit the commission type, fixed amount and
+  tiers, with the same checks as the form.
+
 ## 0.12.0
 
 ### Added

@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/format";
 import { SignupForm, type SignupFormAction, type SignupInvite } from "./SignupForm";
 
 /**
@@ -19,9 +20,18 @@ export type SignupTerms = {
   rate: number;
   durationType: "ONE_TIME" | "FIXED_MONTHS" | "FOREVER";
   durationMonths: number | null;
+  /** Set when the program pays a fixed amount per payment instead of the rate. */
+  fixed?: { amount: string; currency: string } | null;
   /** What the affiliate's audience gets with their code. Null: no codes. */
   discount?: string | null;
+  /** The tiers in one line, e.g. "30% from 10 paying customers · 35% from 25". Null: no tiers. */
+  tiers?: string | null;
 };
+
+/** The line under the terms that shows the tiers, or null when there are none. */
+export function tiersLine(terms: SignupTerms): string | null {
+  return terms.tiers ? `Earn more as you bring more paying customers: ${terms.tiers}.` : null;
+}
 
 /** 20.00 reads as "20%", 12.50 as "12.5%". Nobody writes a rate with trailing zeros. */
 export function formatRate(rate: number): string {
@@ -38,8 +48,9 @@ function plural(count: number, word: string): string {
  * duration's hint adds what it leaves out rather than saying it again.
  */
 export function durationTerm(terms: SignupTerms): { rateHint: string; value: string; hint: string } {
+  const of = terms.fixed ? "on" : "of";
   if (terms.durationType === "FOREVER") {
-    return { rateHint: "of every payment", value: "Every payment", hint: "as long as the customer pays" };
+    return { rateHint: `${of} every payment`, value: "Every payment", hint: "as long as the customer pays" };
   }
   if (terms.durationType === "FIXED_MONTHS") {
     // `durationMonths` is only ever null when durationType isn't
@@ -48,11 +59,11 @@ export function durationTerm(terms: SignupTerms): { rateHint: string; value: str
     // to the one-time wording below, which reads as a weaker plan than it is.
     if (terms.durationMonths) {
       const months = plural(terms.durationMonths, "month");
-      return { rateHint: `of every payment for ${months}`, value: months, hint: "from the customer's first payment" };
+      return { rateHint: `${of} every payment for ${months}`, value: months, hint: "from the customer's first payment" };
     }
-    return { rateHint: "of every payment for a set period", value: "For a set period", hint: "from the customer's first payment" };
+    return { rateHint: `${of} every payment for a set period`, value: "For a set period", hint: "from the customer's first payment" };
   }
-  return { rateHint: "of the first payment", value: "First payment", hint: "one commission per customer" };
+  return { rateHint: `${of} the first payment`, value: "First payment", hint: "one commission per customer" };
 }
 
 function Tile({ label, value, hint }: { label: string; value: string; hint: string }) {
@@ -86,6 +97,7 @@ export function SignupScreen({
   canReset?: boolean;
 }) {
   const duration = durationTerm(terms);
+  const tiers = tiersLine(terms);
 
   return (
     <div className="mx-auto grid w-full max-w-[960px] gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-center lg:gap-16">
@@ -101,12 +113,13 @@ export function SignupScreen({
 
         <div className="flex flex-col divide-y divide-neutral-200 overflow-hidden rounded-(--radius) border border-neutral-300 bg-white sm:max-w-[440px]">
           <div className="grid grid-cols-1 divide-y divide-neutral-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-            <Tile label="You earn" value={formatRate(terms.rate)} hint={duration.rateHint} />
+            <Tile label="You earn" value={terms.fixed ? formatMoney(terms.fixed.amount, terms.fixed.currency) : formatRate(terms.rate)} hint={duration.rateHint} />
             <Tile label="Earn on" value={duration.value} hint={duration.hint} />
           </div>
           {/* A reason to join on its own: something to offer an audience. */}
           {terms.discount && <Tile label="Your audience gets" value={terms.discount} hint="with your own promo code" />}
         </div>
+        {tiers && <p className="-mt-3 text-sm text-muted-foreground text-pretty sm:max-w-[440px]">{tiers}</p>}
       </div>
 
       <SignupForm action={action} linkHost={linkHost} invite={invite} canReset={canReset} />

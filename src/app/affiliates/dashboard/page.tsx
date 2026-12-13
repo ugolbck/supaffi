@@ -4,6 +4,8 @@ import { getAffiliateMetrics, pickCurrency, rangeFromQuery, type CurrencyTotal }
 import { getAffiliatePayoutDetails, listAffiliateCommissions, referralCounts } from "@/lib/affiliate";
 import { listLinksWithStats, linkUrl } from "@/lib/affiliateLink";
 import { termsLine } from "@/lib/format";
+import { rewardStanding, termsFields, tierProgressLine } from "@/lib/rewards";
+import { currentPaidCustomerCount } from "@/lib/worker/reward";
 import { promoCodeOffer } from "@/lib/promoCode";
 import { OverviewScreen } from "./OverviewCards";
 
@@ -45,7 +47,7 @@ export default async function AffiliateOverviewPage({
   const query = await searchParams;
   const range = rangeFromQuery(query.range);
 
-  const [metrics, links, commissions, referrals, program, promoCode, payoutDetails] = await Promise.all([
+  const [metrics, links, commissions, referrals, program, promoCode, payoutDetails, paidCustomers] = await Promise.all([
     getAffiliateMetrics(affiliateId, range),
     listLinksWithStats(affiliateId),
     listAffiliateCommissions(affiliateId, { page: 1, pageSize: RECENT_COMMISSIONS }),
@@ -59,6 +61,10 @@ export default async function AffiliateOverviewPage({
         program: {
           select: {
             defaultCommissionRate: true,
+            commissionType: true,
+            fixedCommissionAmount: true,
+            fixedCommissionCurrency: true,
+            rewardTiers: { select: { minCustomers: true, value: true } },
             commissionDurationType: true,
             commissionDurationMonths: true,
             attributionWindowDays: true,
@@ -69,7 +75,19 @@ export default async function AffiliateOverviewPage({
     }),
     promoCodeOffer(affiliateId),
     getAffiliatePayoutDetails(affiliateId),
+    currentPaidCustomerCount(affiliateId),
   ]);
+
+  // The reward their next commission earns, with the tier they reached. A
+  // custom rate replaces the program's reward and its tiers.
+  const standing = program
+    ? rewardStanding({
+        program: program.program,
+        tiers: program.program.rewardTiers,
+        customRate: program.customCommissionRate,
+        paidCustomers,
+      })
+    : null;
 
   // The signup link: the one the merchant's own dashboard shows and the one in
   // every email they have had from this program.
@@ -81,7 +99,7 @@ export default async function AffiliateOverviewPage({
       terms={
         program
           ? termsLine({
-              rate: Number(program.customCommissionRate ?? program.program.defaultCommissionRate),
+              ...termsFields(standing!.reward),
               durationType: program.program.commissionDurationType,
               durationMonths: program.program.commissionDurationMonths,
               attributionWindowDays: program.program.attributionWindowDays,
@@ -89,6 +107,7 @@ export default async function AffiliateOverviewPage({
             })
           : ""
       }
+      tierProgress={standing ? tierProgressLine(standing, paidCustomers) : null}
       promoCode={promoCode}
       recent={commissions.rows}
       series={metrics.series}

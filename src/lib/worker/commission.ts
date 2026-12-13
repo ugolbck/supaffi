@@ -1,9 +1,28 @@
 import { Prisma } from "@prisma/client";
 import type { Affiliate, Program } from "@prisma/client";
 import { minorUnitsToMajor } from "@/lib/money";
+import type { Reward } from "@/lib/rewards";
 
 export function commissionRateFor(affiliate: Affiliate, program: Program): number {
   return Number(affiliate.customCommissionRate ?? program.defaultCommissionRate);
+}
+
+/**
+ * The commission one earning payment pays, from the reward the referral earns
+ * under (see rewardForSale in reward.ts) and the payment's earning base: after
+ * discounts, before tax, in minor units of `currency`.
+ *
+ * A percentage is taken of the base. A fixed amount is paid as set, never
+ * more than the base itself, and only on a sale in its own currency: a sale in
+ * any other currency earns 0, which callers skip. Refunds then treat both the
+ * same way: a full refund voids, a partial one lowers the amount in proportion
+ * to what was refunded (prorateCommission, reversal.ts).
+ */
+export function commissionAmountFor(reward: Reward, baseMinor: number, currency: string): Prisma.Decimal {
+  if (reward.kind === "PERCENTAGE") return computeCommissionAmount(baseMinor, currency, reward.rate);
+  if (reward.currency !== currency.toLowerCase()) return new Prisma.Decimal(0);
+  const base = new Prisma.Decimal(minorUnitsToMajor(baseMinor, currency)).toDecimalPlaces(2, Prisma.Decimal.ROUND_DOWN);
+  return Prisma.Decimal.max(0, Prisma.Decimal.min(new Prisma.Decimal(reward.amount), base));
 }
 
 // Decimal rather than float arithmetic: an exact half cent is often held as

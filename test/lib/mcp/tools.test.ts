@@ -164,6 +164,36 @@ describe("MCP tools", () => {
       expect((await call(mcp, "update_program", { product: "a-shop", program: "standard", name: "  " })).error).toBe("Name is required");
     });
 
+    it("create_program and update_program take a fixed amount and tiers, validated like the form", async () => {
+      const base = { product: "a-shop", name: "Flat", duration: "ONE_TIME", attributionWindowDays: 30, holdingPeriodDays: 14, signupOpen: true };
+      expect((await call(mcp, "create_program", { ...base, commissionType: "FIXED", fixedAmount: 10 })).error).toBe(
+        "Currency must be a three letter code like USD"
+      );
+      expect(
+        (await call(mcp, "create_program", { ...base, commissionType: "FIXED", fixedAmount: 10, fixedCurrency: "usd", tiers: [{ minCustomers: 5, value: 8 }] })).error
+      ).toBe("Each tier must pay more than the one before it");
+      await call(mcp, "create_program", {
+        ...base,
+        commissionType: "FIXED",
+        fixedAmount: 10,
+        fixedCurrency: "USD",
+        tiers: [{ minCustomers: 5, value: 15 }],
+      });
+      const { data: programs } = await call(mcp, "list_programs", { product: "a-shop" });
+      const flat = programs.find((p: { slug: string }) => p.slug === "flat");
+      expect(flat).toMatchObject({
+        commissionType: "FIXED",
+        fixedCommissionAmount: "10.00",
+        fixedCommissionCurrency: "usd",
+        rewardTiers: [{ minCustomers: 5, value: "15.00" }],
+      });
+
+      const { data } = await call(mcp, "update_program", { product: "a-shop", program: "flat", fixedAmount: 12 });
+      expect(data).toMatchObject({ fixedCommissionAmount: "12.00", rewardTiers: [{ minCustomers: 5, value: "15.00" }] });
+      const { data: cleared } = await call(mcp, "update_program", { product: "a-shop", program: "flat", tiers: [] });
+      expect(cleared.rewardTiers).toEqual([]);
+    });
+
     it("invite_affiliate invites by email, and hands back the link to share while email is off", async () => {
       const { data } = await call(mcp, "invite_affiliate", { product: "a-shop", program: "vip", email: "Bob@Example.com" });
       expect(data).toMatchObject({ invited: "bob@example.com", program: "VIP", emailed: false });

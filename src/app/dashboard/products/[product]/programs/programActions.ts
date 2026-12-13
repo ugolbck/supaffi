@@ -12,6 +12,13 @@ import { NO_DISCOUNT, validateProgramInput } from "@/lib/programValidation";
  * what opened the panel, so the URL is what has to close it.
  */
 
+/** The tier rows, paired in the order the form lists them. */
+function tierRows(formData: FormData): { minCustomers: string; value: string }[] {
+  const customers = formData.getAll("tierCustomers").map(String);
+  const values = formData.getAll("tierValue").map(String);
+  return customers.map((minCustomers, i) => ({ minCustomers, value: values[i] ?? "" }));
+}
+
 function read(formData: FormData) {
   const result = validateProgramInput({
     name: String(formData.get("name") ?? ""),
@@ -21,6 +28,13 @@ function read(formData: FormData) {
     attributionWindowDays: String(formData.get("attributionWindowDays") ?? ""),
     holdingPeriodDays: String(formData.get("holdingPeriodDays") ?? ""),
     minimumPayout: String(formData.get("minimumPayout") ?? ""),
+    // A form without the reward fields keeps the stored reward and tiers.
+    ...(formData.has("commissionType") && {
+      commissionType: String(formData.get("commissionType")),
+      fixedAmount: String(formData.get("fixedAmount") ?? ""),
+      fixedCurrency: String(formData.get("fixedCurrency") ?? ""),
+      tiers: tierRows(formData),
+    }),
   });
   if (result.error !== null) return result;
   return { error: null, parsed: { ...result.parsed, signupOpen: formData.get("signupOpen") === "on" } };

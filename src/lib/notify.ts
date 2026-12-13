@@ -14,6 +14,7 @@ import {
   welcomeEmail,
 } from "@/lib/emails";
 import { formatDate, formatMoney, termsLine } from "@/lib/format";
+import { baseReward, rewardStanding, termsFields } from "@/lib/rewards";
 import { linkUrl } from "@/lib/affiliateLink";
 import { dashboardOrigin } from "@/lib/instance";
 import { originFor } from "@/lib/url";
@@ -57,6 +58,9 @@ export async function emailProgramInvite(merchantId: string, programId: string, 
     where: { id: programId, merchantId },
     select: {
       defaultCommissionRate: true,
+      commissionType: true,
+      fixedCommissionAmount: true,
+      fixedCommissionCurrency: true,
       commissionDurationType: true,
       commissionDurationMonths: true,
       attributionWindowDays: true,
@@ -68,7 +72,7 @@ export async function emailProgramInvite(merchantId: string, programId: string, 
   });
   if (!mail || !program || !isSingleAddress(to)) return false;
   const earning = termsLine({
-    rate: Number(program.defaultCommissionRate),
+    ...termsFields(baseReward(program)),
     durationType: program.commissionDurationType,
     durationMonths: program.commissionDurationMonths,
     attributionWindowDays: program.attributionWindowDays,
@@ -107,6 +111,9 @@ export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promis
         select: {
           name: true,
           defaultCommissionRate: true,
+          commissionType: true,
+          fixedCommissionAmount: true,
+          fixedCommissionCurrency: true,
           commissionDurationType: true,
           commissionDurationMonths: true,
           attributionWindowDays: true,
@@ -140,7 +147,7 @@ export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promis
   // A product whose domain was taken over has no affiliate pages to link to.
   if (mail.emailAffiliates && link && merchant.domain) {
     const terms = termsLine({
-      rate: Number(affiliate.customCommissionRate ?? program.defaultCommissionRate),
+      ...termsFields(rewardStanding({ program, tiers: [], customRate: affiliate.customCommissionRate, paidCustomers: 0 }).reward),
       durationType: program.commissionDurationType,
       durationMonths: program.commissionDurationMonths,
       attributionWindowDays: program.attributionWindowDays,

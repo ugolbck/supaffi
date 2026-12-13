@@ -2,12 +2,13 @@ import { notFound } from "next/navigation";
 import { SetDomainFirst } from "@/components/SetDomainFirst";
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import type { CommissionDurationType } from "@prisma/client";
+import type { CommissionDurationType, CommissionType } from "@prisma/client";
 import { requireOwner } from "@/app/requireOwner";
 import { getMerchantForOwnerBySlug } from "@/lib/merchant";
 import { couponsForProgramForm, listProgramsForMerchant, stripeTestMode } from "@/lib/program";
 import type { ProgramFormValues } from "@/lib/programValidation";
 import { signupLinkFor } from "@/lib/url";
+import { baseReward, formatReward, tiersSummary } from "@/lib/rewards";
 import { polarDashboardUrl } from "@/lib/payments/polar/webhookEvents";
 import { Button } from "@/components/ui/button";
 import { Page, PageTitle } from "@/components/dashboard/Page";
@@ -36,6 +37,10 @@ type Program = {
   discountLabel: string | null;
   linkDiscount: boolean;
   minimumPayout: string | null;
+  commissionType: CommissionType;
+  fixedCommissionAmount: string | null;
+  fixedCommissionCurrency: string | null;
+  rewardTiers: { minCustomers: number; value: string }[];
   affiliateCount: number;
 };
 
@@ -59,6 +64,10 @@ function toFormValues(p: Program): ProgramFormValues {
     attributionWindowDays: String(p.attributionWindowDays),
     holdingPeriodDays: String(p.holdingPeriodDays),
     minimumPayout: p.minimumPayout ?? "",
+    commissionType: p.commissionType,
+    fixedAmount: p.fixedCommissionAmount ?? "",
+    fixedCurrency: p.fixedCommissionCurrency ?? "",
+    tiers: p.rewardTiers.map((t) => ({ minCustomers: String(t.minCustomers), value: String(Number(t.value)) })),
   };
 }
 
@@ -117,7 +126,8 @@ export default async function ProgramsPage({
           <ProgramCard
             key={p.id}
             name={p.name}
-            rate={String(p.defaultCommissionRate)}
+            rate={formatReward(baseReward(p))}
+            tiers={tiersSummary(p, p.rewardTiers)}
             duration={durationLabel(p)}
             attributionDays={p.attributionWindowDays}
             holdingDays={p.holdingPeriodDays}

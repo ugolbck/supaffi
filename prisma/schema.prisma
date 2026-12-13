@@ -181,12 +181,40 @@ model Program {
   // before it is offered for payment, in that currency's major units. Below
   // it the balance carries over. Null: no minimum.
   minimumPayout            Decimal?               @db.Decimal(18, 2)
+  // FIXED pays fixedCommissionAmount on each payment the duration lets earn,
+  // only on sales in fixedCommissionCurrency (never converted), and never
+  // more than the payment itself. defaultCommissionRate is ignored then.
+  // See src/lib/rewards.ts.
+  commissionType           CommissionType         @default(PERCENTAGE)
+  fixedCommissionAmount    Decimal?               @db.Decimal(18, 2)
+  fixedCommissionCurrency  String? // lowercase ISO code, like Commission.currency
+  rewardTiers              RewardTier[]
 
   affiliates Affiliate[]
   clicks     Click[]
   createdAt  DateTime    @default(now())
 
   @@unique([merchantId, slug])
+}
+
+// What a program pays per earning payment: a share of it, or a flat amount.
+enum CommissionType {
+  PERCENTAGE
+  FIXED
+}
+
+// A higher reward once an affiliate has this many paying customers: distinct
+// referrals with a commission that is neither voided nor flagged. `value` is
+// a percentage or an amount in the program's fixed currency, by its
+// commissionType. See src/lib/rewards.ts.
+model RewardTier {
+  id           String  @id @default(cuid())
+  programId    String
+  program      Program @relation(fields: [programId], references: [id], onDelete: Cascade)
+  minCustomers Int
+  value        Decimal @db.Decimal(18, 2)
+
+  @@unique([programId, minCustomers])
 }
 
 model Affiliate {
