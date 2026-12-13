@@ -418,6 +418,29 @@ test("an affiliate link fills in the affiliate's code at checkout", async ({ bro
   expect(made).toMatchObject({ active: true, promotion: { coupon: "coupon_partner" } });
 });
 
+test("a first sale bought by another affiliate waits for the owner, who confirms the fraud", async ({ browser }) => {
+  // A card of Dana's own, so the card check does not flag it first.
+  const buyer = await newPage(browser);
+  const result = await paymentLinkSale(buyer, { via: AFFILIATE.code, email: "dana@example.com", amount: 7700, cardFingerprint: "fp_dana_card" });
+  expect(result.delivered).toEqual([200]);
+  await owner.goto(`${ADMIN}/dashboard/products/shop/commissions`);
+  const row = owner.getByRole("row").filter({ hasText: "$23.10" });
+  await eventually(owner, () => expect(row.getByRole("cell", { name: "To review" })).toBeVisible());
+  // An earlier self referral sent the same subject, so the reason tells them apart.
+  await expect(async () => {
+    const held = await email(OWNER.email, "Check a sale from Alice");
+    expect(held.text).toContain("The buyer is another of your affiliates");
+  }).toPass({ timeout: 60_000, intervals: [1_000, 2_000] });
+
+  await row.getByRole("link").first().click();
+  await expect(owner.getByText("The buyer is another of your affiliates")).toBeVisible();
+  await owner.getByRole("button", { name: "Confirm fraud" }).click();
+  const confirm = owner.getByRole("alertdialog");
+  await expect(confirm.getByText("Confirm fraud?")).toBeVisible();
+  await confirm.getByRole("button", { name: "Confirm fraud" }).click();
+  await expect(owner.getByRole("cell", { name: "To review" })).toHaveCount(0);
+});
+
 test("a program imported from Rewardful keeps its links and its history", async ({ browser }) => {
   await owner.goto(`${ADMIN}/dashboard/products/shop/settings`);
   await owner.getByRole("button", { name: "Import" }).click();
@@ -894,27 +917,7 @@ test("a program that approves new affiliates holds each application for the owne
   await frank.reload();
   await expect(frank.getByText("Your application was not accepted")).toBeVisible();
 
-  await owner.getByRole("button", { name: "Affiliates" }).click();
+  await owner.getByRole("button", { name: "Affiliates", exact: true }).click();
   await owner.getByRole("menuitem", { name: "Declined" }).click();
   await expect(owner.getByRole("row", { name: /Frank/ }).getByText("Declined")).toBeVisible();
-});
-
-test("a first sale bought by another affiliate waits for the owner, who confirms the fraud", async ({ browser }) => {
-  const buyer = await newPage(browser);
-  await sale(buyer, { via: AFFILIATE.code, email: "dana@example.com" });
-  await owner.goto(`${ADMIN}/dashboard/products/shop/commissions`);
-  await eventually(owner, () => expect(owner.getByRole("cell", { name: "To review" })).toBeVisible());
-  // An earlier self referral sent the same subject, so the reason tells them apart.
-  await expect(async () => {
-    const held = await email(OWNER.email, "Check a sale from Alice");
-    expect(held.text).toContain("The buyer is another of your affiliates");
-  }).toPass({ timeout: 60_000, intervals: [1_000, 2_000] });
-
-  await owner.getByRole("row").filter({ has: owner.getByRole("cell", { name: "To review" }) }).getByRole("link").first().click();
-  await expect(owner.getByText("The buyer is another of your affiliates")).toBeVisible();
-  await owner.getByRole("button", { name: "Confirm fraud" }).click();
-  const confirm = owner.getByRole("alertdialog");
-  await expect(confirm.getByText("Confirm fraud?")).toBeVisible();
-  await confirm.getByRole("button", { name: "Confirm fraud" }).click();
-  await expect(owner.getByRole("cell", { name: "To review" })).toHaveCount(0);
 });
