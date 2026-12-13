@@ -116,6 +116,8 @@ export function termsLine(terms: {
   durationMonths: number | null;
   attributionWindowDays: number;
   holdingPeriodDays: number;
+  /** The program earns on the sale minus the payment provider's fee. */
+  afterFees?: boolean;
 }): string {
   const rate = `${Number(terms.rate.toFixed(2))}%`;
   const earning =
@@ -125,7 +127,7 @@ export function termsLine(terms: {
         ? `${rate} of every payment for ${terms.durationMonths ?? 0} ${terms.durationMonths === 1 ? "month" : "months"}`
         : `${rate} of every payment`;
   return [
-    earning,
+    terms.afterFees ? `${earning} after fees` : earning,
     `sales up to ${terms.attributionWindowDays} ${terms.attributionWindowDays === 1 ? "day" : "days"} after a click`,
     terms.holdingPeriodDays === 0
       ? "payable right away"

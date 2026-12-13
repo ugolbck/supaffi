@@ -59,6 +59,7 @@ export async function emailProgramInvite(merchantId: string, programId: string, 
       defaultCommissionRate: true,
       commissionDurationType: true,
       commissionDurationMonths: true,
+      afterFees: true,
       attributionWindowDays: true,
       holdingPeriodDays: true,
       discountRef: true,
@@ -73,6 +74,7 @@ export async function emailProgramInvite(merchantId: string, programId: string, 
     durationMonths: program.commissionDurationMonths,
     attributionWindowDays: program.attributionWindowDays,
     holdingPeriodDays: program.holdingPeriodDays,
+    afterFees: program.afterFees,
   }).split(" · ")[0];
   await queue(db, merchantId, [
     {
@@ -109,6 +111,7 @@ export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promis
           defaultCommissionRate: true,
           commissionDurationType: true,
           commissionDurationMonths: true,
+          afterFees: true,
           attributionWindowDays: true,
           holdingPeriodDays: true,
           discountRef: true,
@@ -145,6 +148,7 @@ export async function notifyAffiliateJoined(tx: Tx, affiliateId: string): Promis
       durationMonths: program.commissionDurationMonths,
       attributionWindowDays: program.attributionWindowDays,
       holdingPeriodDays: program.holdingPeriodDays,
+      afterFees: program.afterFees,
     }).split(" · ")[0];
     emails.push({
       key: `welcome:${affiliate.id}`,

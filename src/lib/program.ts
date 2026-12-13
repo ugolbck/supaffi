@@ -257,6 +257,8 @@ export type ProgramForSignup = {
   attributionWindowDays: number;
   /** What a customer using one of the affiliate's codes gets. Null: no codes. */
   discountLabel: string | null;
+  /** Commission is earned on the sale minus the payment provider's fee. */
+  afterFees: boolean;
 };
 
 export async function getProgramForSignup(
@@ -276,6 +278,7 @@ export async function getProgramForSignup(
       attributionWindowDays: true,
       discountRef: true,
       discountLabel: true,
+      afterFees: true,
     },
   });
   if (!program) return null;

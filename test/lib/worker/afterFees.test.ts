@@ -26,6 +26,7 @@ vi.mock("@/lib/payments/stripe/selfReferral", async () => {
 });
 
 import { commissionBase } from "@/lib/worker/commissionBase";
+import { termsLine } from "@/lib/format";
 import { stripeFeeAccess, stripePaymentFee } from "@/lib/payments/stripe/paymentFee";
 import { handleCheckoutSessionCompleted } from "@/lib/payments/stripe/handlers/checkoutSessionCompleted";
 import { handleChargeRefunded } from "@/lib/payments/stripe/handlers/chargeRefunded";
@@ -33,6 +34,14 @@ import { processPolarEvent } from "@/lib/payments/polar/dispatch";
 import type { PolarOrder } from "@/lib/payments/polar/types";
 import { REFERRAL_CLIENT_REFERENCE_PREFIX, REFERRAL_METADATA_KEY } from "@/lib/referral";
 import { clearReferralTables, seedMerchant, seedOwner, seedReferral, stripeError } from "./referralFixtures";
+
+describe("termsLine", () => {
+  it("tells the affiliate a program earns after fees", () => {
+    const terms = { rate: 30, durationType: "FOREVER" as const, durationMonths: null, attributionWindowDays: 60, holdingPeriodDays: 30 };
+    expect(termsLine({ ...terms, afterFees: true }).split(" · ")[0]).toBe("30% of every payment after fees");
+    expect(termsLine(terms).split(" · ")[0]).toBe("30% of every payment");
+  });
+});
 
 describe("commissionBase", () => {
   it("is the sale itself when the program does not take off fees", () => {

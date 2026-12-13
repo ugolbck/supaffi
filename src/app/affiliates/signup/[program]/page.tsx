@@ -67,6 +67,7 @@ export default async function AffiliateSignupPage({
           durationType: program.commissionDurationType,
           durationMonths: program.commissionDurationMonths,
           discount: program.discountLabel,
+          afterFees: program.afterFees,
         }}
         linkHost={linkHost}
         action={action}

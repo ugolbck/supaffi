@@ -21,6 +21,8 @@ export type SignupTerms = {
   durationMonths: number | null;
   /** What the affiliate's audience gets with their code. Null: no codes. */
   discount?: string | null;
+  /** Commission is earned on the sale minus the payment provider's fee. */
+  afterFees?: boolean;
 };
 
 /** 20.00 reads as "20%", 12.50 as "12.5%". Nobody writes a rate with trailing zeros. */
@@ -101,7 +103,7 @@ export function SignupScreen({
 
         <div className="flex flex-col divide-y divide-neutral-200 overflow-hidden rounded-(--radius) border border-neutral-300 bg-white sm:max-w-[440px]">
           <div className="grid grid-cols-1 divide-y divide-neutral-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-            <Tile label="You earn" value={formatRate(terms.rate)} hint={duration.rateHint} />
+            <Tile label="You earn" value={formatRate(terms.rate)} hint={terms.afterFees ? `${duration.rateHint} after fees` : duration.rateHint} />
             <Tile label="Earn on" value={duration.value} hint={duration.hint} />
           </div>
           {/* A reason to join on its own: something to offer an audience. */}

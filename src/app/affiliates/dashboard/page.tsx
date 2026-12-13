@@ -61,6 +61,7 @@ export default async function AffiliateOverviewPage({
             defaultCommissionRate: true,
             commissionDurationType: true,
             commissionDurationMonths: true,
+            afterFees: true,
             attributionWindowDays: true,
             holdingPeriodDays: true,
           },
@@ -86,6 +87,7 @@ export default async function AffiliateOverviewPage({
               durationMonths: program.program.commissionDurationMonths,
               attributionWindowDays: program.program.attributionWindowDays,
               holdingPeriodDays: program.program.holdingPeriodDays,
+              afterFees: program.program.afterFees,
             })
           : ""
       }

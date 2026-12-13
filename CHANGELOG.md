@@ -17,7 +17,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   is read on each payment, in the sale's currency, and a commission shows what
   it was computed on. A sale whose fee is not reported, or is in another
   currency, earns on its full amount and says so. On Stripe it needs a key
-  that can read Balance, and the form says when yours cannot. Assistants can
+  that can read Balance, and the form says when yours cannot. The signup page,
+  the affiliate's dashboard and their emails say "after fees". Assistants can
   read and change the setting through MCP.
 
 ## 0.12.0
