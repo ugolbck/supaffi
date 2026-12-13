@@ -246,8 +246,9 @@ describe("owners.serves on the affiliate portal", () => {
   it("shows the paused card while the product is not served", async () => {
     const { default: Paused } = await import("@/app/affiliates/paused/page");
     const html = renderToStaticMarkup((await Paused()) as ReactElement);
-    expect(html).toContain("This affiliate program is paused");
-    expect(html).toContain("Check back later.");
+    expect(html).toContain("affiliate program is paused");
+    expect(html).toContain("Acme");
+    expect(html).toContain('href="https://acme.test"');
     expect(html).not.toContain("—");
   });
 
