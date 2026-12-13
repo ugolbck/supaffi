@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Field, FormCard } from "@/components/Field";
 import { Term } from "@/components/Term";
 import { NO_DISCOUNT, type ProgramFormValues } from "@/lib/programValidation";
@@ -34,10 +35,6 @@ function durations(of: string): Record<string, string> {
   };
 }
 
-const COMMISSION_TYPES: Record<string, string> = {
-  PERCENTAGE: "Percentage",
-  FIXED: "Fixed amount",
-};
 
 type TierRow = { key: number; minCustomers: string; value: string };
 
@@ -104,24 +101,24 @@ export function TermsForm({
           </Field>
         )}
 
-        {askReward && (
-          <Field label="Commission type" htmlFor="program-type">
-            <Select name="commissionType" items={COMMISSION_TYPES} value={type} onValueChange={(value) => setType(String(value))}>
-              <SelectTrigger id="program-type" className="h-9 w-full cursor-pointer">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(COMMISSION_TYPES).map(([value, label]) => (
-                  <SelectItem key={value} value={value} className="cursor-pointer">
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        )}
-
-        <Field label="Commission" htmlFor={fixed ? "program-amount" : "program-rate"}>
+        {/* A percentage or a fixed amount, switched from the label row
+            rather than from a field of its own. */}
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-baseline justify-between gap-4">
+            <Label htmlFor={fixed ? "program-amount" : "program-rate"}>Commission</Label>
+            {askReward && (
+              <>
+                <input type="hidden" name="commissionType" value={type} />
+                <button
+                  type="button"
+                  onClick={() => setType(fixed ? "PERCENTAGE" : "FIXED")}
+                  className="cursor-pointer text-[13px] text-muted-foreground underline-offset-[3px] hover:text-foreground hover:underline"
+                >
+                  {fixed ? "Use a percentage" : "Use a fixed amount"}
+                </button>
+              </>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             {/* Kept on the page while hidden, so switching back to a
                 percentage finds the rate where it was. */}
@@ -190,7 +187,7 @@ export function TermsForm({
               Sales in a currency other than {currency || "this one"} earn nothing.
             </p>
           )}
-        </Field>
+        </div>
 
         {askReward && <Tiers rows={tiers} setRows={setTiers} unit={fixed ? currency : "%"} />}
 
@@ -310,6 +307,18 @@ function Tiers({
 }) {
   const update = (key: number, change: Partial<TierRow>) =>
     setRows(rows.map((row) => (row.key === key ? { ...row, ...change } : row)));
+  const add = () => setRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, minCustomers: "", value: "" }]);
+
+  // No tiers: one quiet button, not an empty section.
+  if (rows.length === 0) {
+    return (
+      <div>
+        <Button type="button" variant="ghost" size="sm" className="-ml-2 cursor-pointer text-muted-foreground" onClick={add}>
+          <Plus data-icon="inline-start" /> Add a tier
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <Field label={<Term tip="A higher commission once an affiliate has this many paying customers.">Tiers</Term>}>
@@ -359,11 +368,9 @@ function Tiers({
               type="button"
               variant="outline"
               className="cursor-pointer"
-              onClick={() =>
-                setRows([...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, minCustomers: "", value: "" }])
-              }
+              onClick={add}
             >
-              <Plus data-icon="inline-start" /> Add tier
+              <Plus data-icon="inline-start" /> Add a tier
             </Button>
           </div>
         )}

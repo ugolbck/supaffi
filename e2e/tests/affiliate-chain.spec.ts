@@ -846,11 +846,10 @@ test("a fixed amount program pays a flat sum, and more once the affiliate crosse
   await owner.goto(`${ADMIN}/dashboard/products/polar-shop/programs?new=1`);
   const sheet = owner.getByRole("dialog");
   await sheet.getByLabel("Program name").fill("Flat");
-  await sheet.getByLabel("Commission type").click();
-  await owner.getByRole("option", { name: "Fixed amount" }).click();
+  await sheet.getByRole("button", { name: "Use a fixed amount" }).click();
   await sheet.locator("#program-amount").fill("7");
   await expect(sheet.getByText("Sales in a currency other than USD earn nothing.")).toBeVisible();
-  await sheet.getByRole("button", { name: "Add tier" }).click();
+  await sheet.getByRole("button", { name: "Add a tier" }).click();
   await sheet.getByLabel("Tier 1 paying customers").fill("1");
   await sheet.getByLabel("Tier 1 commission").fill("9");
   await sheet.getByRole("button", { name: "Create program" }).click();
