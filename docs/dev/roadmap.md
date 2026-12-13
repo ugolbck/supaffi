@@ -44,11 +44,6 @@ provider's fee. The fee is stored on each payment as the provider reports it
 (Stripe's balance transaction, Polar's order), with a fallback rate when it
 is not reported.
 
-### Applications and sales review
-A program can hold new affiliates until the owner approves them, and a
-referral's first sale is held when the buyer is another affiliate of the
-product or uses a disposable email. Both land in the existing flagged list.
-
 ### Claude and ChatGPT connection
 An MCP server so an owner can ask their AI assistant about the program and act
 on it: top affiliates, what is owed, flagged commissions. Read first, then the
