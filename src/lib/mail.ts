@@ -322,7 +322,7 @@ export async function sendTestEmail(
 ): Promise<{ error: string } | { sentTo: string }> {
   const product = await ownedProduct(ownerId, merchantId);
   const settings = product ? await smtpSettings(merchantId) : null;
-  if (!product || !settings) return { error: "Email is off" };
+  if (!product || !settings) return { error: "Connect a mail server first." };
   const to = product.owner.email;
   try {
     if (!settings.platform) {
