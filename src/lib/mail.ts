@@ -211,7 +211,7 @@ function failedToConnect(err: unknown): boolean {
  */
 export function mailErrorText(err: unknown, settings: Pick<SmtpSettings, "host" | "port" | "platform">): string {
   // The platform's server is not the Owner's to fix, nor theirs to know.
-  if (settings.platform) return "The email could not be sent through our mail server.";
+  if (settings.platform) return "The mail server could not send it. Try again later, or use your own mail server.";
   if (err instanceof PrivateAddressError) return "That mail server is on a private network. Use its public address.";
   const { code, responseCode } = (err ?? {}) as { code?: string; responseCode?: number };
   if (code === "EAUTH" || responseCode === 535) return "The mail server refused the username or password. Check them and try again.";
@@ -287,6 +287,11 @@ export async function connectMail(
       emailFailedAt: null,
     },
   });
+  // Emails held for the platform's daily limit go out now through this one.
+  await db.email.updateMany({
+    where: { merchantId: product.id, status: "PENDING", lastError: DAILY_LIMIT_ERROR },
+    data: { lastError: null, nextAttemptAt: new Date() },
+  });
   return { sentTo: product.owner.email };
 }
 
@@ -348,7 +353,7 @@ export async function sendTestEmail(
             },
           })
       );
-      if (!sent) return { error: "You reached the daily sending limit. Try again later." };
+      if (!sent) return { error: `Your products reached the limit of ${settings.platform.dailyLimit} emails a day. Try again later.` };
     }
   } catch (err) {
     return { error: mailErrorText(err, settings) };
@@ -415,8 +420,6 @@ type MailStatusCommon = {
   notifyNewSales: boolean;
   emailAffiliates: boolean;
   failure: { message: string; at: Date } | null;
-  /** Some emails wait for the Owner's daily limit on the platform's server. */
-  waiting: boolean;
 };
 
 export type MailStatus =
@@ -426,10 +429,19 @@ export type MailStatus =
       port: number;
       user: string;
       from: string;
-      /** Whether removing it leaves the platform's server sending. */
-      fallback: boolean;
+      /** The platform server's address, which sends once this one is removed; null when none would. */
+      fallback: string | null;
     })
-  | (MailStatusCommon & { via: "platform"; product: string; replyTo: string })
+  | (MailStatusCommon & {
+      via: "platform";
+      product: string;
+      /** The platform server's address, which emails come from. */
+      from: string;
+      replyTo: string;
+      /** The Owner's daily limit on it, when there is one, and whether emails wait for it now. */
+      dailyLimit: number | null;
+      waiting: boolean;
+    })
   | null;
 
 /** What the product's settings show: no password, ever. */
@@ -452,25 +464,34 @@ export async function mailStatus(ownerId: string, merchantId: string): Promise<M
   });
   if (!row) return null;
   const own = Boolean(row.smtpHost && row.smtpPort && row.mailFrom);
-  const platform = platformServer() !== null;
+  const platform = platformServer();
   if (!own && !platform) return null;
   const common: MailStatusCommon = {
     notifyNewAffiliates: row.notifyNewAffiliates,
     notifyNewSales: row.notifyNewSales,
     emailAffiliates: row.emailAffiliates,
     failure: row.emailFailure && row.emailFailedAt ? { message: row.emailFailure, at: row.emailFailedAt } : null,
-    waiting:
-      platform &&
-      (await db.email.count({ where: { merchantId, status: { in: ["PENDING", "SENDING"] }, lastError: DAILY_LIMIT_ERROR }, take: 1 })) > 0,
   };
-  if (!own) return { via: "platform", product: row.name, replyTo: row.owner.email, ...common };
+  if (!own) {
+    const waiting =
+      (await db.email.count({ where: { merchantId, status: { in: ["PENDING", "SENDING"] }, lastError: DAILY_LIMIT_ERROR }, take: 1 })) > 0;
+    return {
+      via: "platform",
+      product: row.name,
+      from: platform!.from,
+      replyTo: row.owner.email,
+      dailyLimit: platform!.dailyLimitPerOwner ?? null,
+      waiting,
+      ...common,
+    };
+  }
   return {
     via: "own",
     host: row.smtpHost!,
     port: row.smtpPort!,
     user: row.smtpUser ?? "",
     from: row.mailFrom!,
-    fallback: platform,
+    fallback: platform?.from ?? null,
     ...common,
   };
 }

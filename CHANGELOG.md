@@ -19,8 +19,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the sender, and affiliates' replies go to the Owner's account email. A product's own
   server always wins, and removing it falls back to this one. Its optional
   `dailyLimitPerOwner` caps what one Owner's products send through it in
-  any 24 hours, password links included; past it, emails stay queued and
-  go out later, and the product's email settings say some are waiting.
+  any 24 hours; past it, emails stay queued and go out later, and the
+  product's email settings say so. A password link an affiliate asks for
+  is never held. Connecting the product's own server sends held emails
+  straight away.
   `outbound.blockPrivateAddresses` does not apply to it. Defaults to none,
   so email stays off until the Owner connects a server.
 

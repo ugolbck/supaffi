@@ -23,6 +23,9 @@ const CLAIM_LEASE_SECONDS = 5 * 60;
 // The shortest wait for an email held by the Owner's daily limit.
 const LIMIT_RETRY_MS = 15 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
+// A password link an affiliate asked for works for an hour, so it is never
+// held by the daily limit. It still counts toward it. Asking is throttled.
+const PASSWORD_LINK = "password:";
 
 // The same SKIP LOCKED claim as the webhook queue (claim.ts), lease included,
 // so a worker that dies mid-send leaves the row to be claimed again. Like
@@ -103,6 +106,7 @@ async function holdOwner(ownerId: string): Promise<Date> {
     where: {
       status: "PENDING",
       nextAttemptAt: { lt: until },
+      NOT: { dedupeKey: { startsWith: PASSWORD_LINK } },
       merchant: { ownerId, OR: [{ smtpHost: null }, { smtpPort: null }, { mailFrom: null }] },
     },
     data: { lastError: DAILY_LIMIT_ERROR, nextAttemptAt: until },
@@ -144,8 +148,9 @@ export async function sendDueEmails(send: typeof sendWith = sendWith): Promise<v
       await retryLater(email, skipped);
       continue;
     }
-    const platform = server.platform;
-    const until = platform && heldUntil.get(platform.ownerId);
+    const asked = email.dedupeKey.startsWith(PASSWORD_LINK);
+    const platform = server.platform && asked ? { ...server.platform, dailyLimit: null } : server.platform;
+    const until = platform && !asked && heldUntil.get(platform.ownerId);
     if (until) {
       await holdForLimit(email, until);
       continue;

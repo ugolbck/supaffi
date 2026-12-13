@@ -108,9 +108,10 @@ export type PlatformMailServer = {
   from: string;
   /**
    * How many emails one Owner's products may send through this server in any
-   * 24 hours, password links included. Past it, further emails stay queued
-   * and go out as the count drops, never dropped. Unset means no limit. Keep
-   * it generous: an affiliate waiting on a password link waits too.
+   * 24 hours. Past it, further emails stay queued and go out as the count
+   * drops, never dropped. A password link an affiliate asks for counts but is
+   * never held: it works for an hour. Unset means no limit. Keep it generous:
+   * an invite held for days arrives with its link expired.
    */
   dailyLimitPerOwner?: number;
 };

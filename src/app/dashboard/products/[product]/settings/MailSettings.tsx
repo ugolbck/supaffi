@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Section } from "@/components/dashboard/Page";
 import { Term } from "@/components/Term";
+import { formatCount } from "@/lib/format";
 import type { MailStatus, MailSwitch } from "@/lib/mail";
 import type { ProductRef } from "@/lib/merchant";
 import {
@@ -128,7 +129,7 @@ export function MailSettings({ product, status }: { product: ProductRef; status:
 
   if (status?.via === "platform") {
     return (
-      <Section title="Email">
+      <Section title="Email" id="email">
         <Platform product={product} status={status} notice={notice} setNotice={setNotice} ownServer={editing ? form : null} onUseOwn={startEditing} />
       </Section>
     );
@@ -364,7 +365,7 @@ function Connected({
           <AlertDialogHeader>
             <AlertDialogTitle>{status.fallback ? "Remove your mail server?" : "Turn off email?"}</AlertDialogTitle>
             <AlertDialogDescription>
-              {status.fallback ? "Emails go out from our mail server instead." : "Nothing is sent until you connect again."}
+              {status.fallback ? `Emails go out from ${status.fallback} instead.` : "Nothing is sent until you connect again."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -415,7 +416,7 @@ function Platform({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 text-sm">
-          Sent by {status.product} from our mail server. Replies go to {status.replyTo}.
+          Sent from {status.from} with {status.product} as the sender name. Replies go to {status.replyTo}.
         </p>
         <Button
           type="button"
@@ -430,6 +431,12 @@ function Platform({
       </div>
 
       <Notices status={status} notice={notice} />
+      {status.waiting && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Your products reached the limit of {formatCount(status.dailyLimit ?? 0)} emails a day. The rest go out automatically within 24 hours. To send
+          more, use your own mail server.
+        </p>
+      )}
       <Switches product={product} status={status} />
 
       <div className="border-t border-border pt-4">
@@ -449,11 +456,6 @@ function Notices({ status, notice }: { status: NonNullable<MailStatus>; notice: 
       {status.failure && !notice.sentTo && (
         <p role="alert" className="text-sm text-status-danger">
           Emails stopped going out: {status.failure.message}
-        </p>
-      )}
-      {status.waiting && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Some emails are waiting: you reached the daily sending limit.
         </p>
       )}
       {notice.error && (

@@ -486,7 +486,8 @@ describe("mail.platformServer", () => {
 
 describe("mail.platformServer in the product's email settings", () => {
   const product = { id: "m1", slug: "acme" };
-  const common = { notifyNewAffiliates: true, notifyNewSales: true, emailAffiliates: true, failure: null, waiting: false };
+  const common = { notifyNewAffiliates: true, notifyNewSales: true, emailAffiliates: true, failure: null };
+  const platform = { via: "platform" as const, product: "Acme", from: "affiliates@notify.example.com", replyTo: "o@example.com", dailyLimit: 500, waiting: false, ...common };
   const own = { via: "own" as const, host: "smtp.resend.com", port: 465, user: "resend", from: "hi@acme.com", ...common };
 
   async function render(status: Parameters<typeof import("@/app/dashboard/products/[product]/settings/MailSettings").MailSettings>[0]["status"]) {
@@ -497,34 +498,36 @@ describe("mail.platformServer in the product's email settings", () => {
   it("shows the connect form with email off", async () => {
     const html = await render(null);
     expect(html).toContain("Connect");
-    expect(html).not.toContain("our mail server");
+    expect(html).not.toContain("sender name");
   });
 
   it("shows the product's own server, turned off for good when nothing else sends", async () => {
-    const html = await render({ ...own, fallback: false });
+    const html = await render({ ...own, fallback: null });
     expect(html).toContain("hi@acme.com");
     expect(html).toContain("Turn off");
     expect(html).not.toContain("Remove");
   });
 
   it("removes the product's own server instead when the platform's would send", async () => {
-    const html = await render({ ...own, fallback: true });
+    const html = await render({ ...own, fallback: "affiliates@notify.example.com" });
     expect(html).toContain("Remove");
     expect(html).not.toContain("Turn off");
   });
 
   it("shows email on through the platform's server, the product's own one click away", async () => {
-    const html = await render({ via: "platform", product: "Acme", replyTo: "o@example.com", ...common });
-    expect(html).toContain("Sent by Acme from our mail server. Replies go to o@example.com.");
+    const html = await render(platform);
+    expect(html).toContain("Sent from affiliates@notify.example.com with Acme as the sender name. Replies go to o@example.com.");
+    expect(html).toContain('id="email"');
     expect(html).toContain("Send test");
     expect(html).toContain("Use your own mail server");
     expect(html).not.toContain("Provider");
     expect(html).toContain("Email me when someone joins");
-    expect(html).not.toContain("sending limit");
+    expect(html).not.toContain("emails a day");
   });
 
   it("says when emails wait for the daily limit", async () => {
-    const html = await render({ via: "platform", product: "Acme", replyTo: "o@example.com", ...common, waiting: true });
-    expect(html).toContain("Some emails are waiting: you reached the daily sending limit.");
+    const html = await render({ ...platform, waiting: true });
+    expect(html).toContain("Your products reached the limit of 500 emails a day. The rest go out automatically within 24 hours.");
+    expect(html).toContain("use your own mail server");
   });
 });

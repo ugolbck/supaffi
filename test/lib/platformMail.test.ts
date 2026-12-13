@@ -103,7 +103,7 @@ describe("without a platform server", () => {
     const [, email] = send.mock.calls[0] as unknown as [unknown, Record<string, unknown>];
     expect(email).not.toHaveProperty("replyTo");
     expect(await db.email.findFirstOrThrow()).toMatchObject({ status: "SENT", sentByPlatform: false });
-    expect(await mail.mailStatus(merchant.ownerId, merchant.id)).toMatchObject({ via: "own", fallback: false, waiting: false });
+    expect(await mail.mailStatus(merchant.ownerId, merchant.id)).toMatchObject({ via: "own", fallback: null });
   });
 });
 
@@ -124,7 +124,14 @@ describe("with a platform server", () => {
       from: "notify@platform.test",
       platform: { ownerId: owner.id, replyTo: owner.email, dailyLimit: null },
     });
-    expect(await mail.mailStatus(owner.id, merchant.id)).toMatchObject({ via: "platform", product: "Product", replyTo: owner.email, waiting: false });
+    expect(await mail.mailStatus(owner.id, merchant.id)).toMatchObject({
+      via: "platform",
+      product: "Product",
+      from: "notify@platform.test",
+      replyTo: owner.email,
+      dailyLimit: null,
+      waiting: false,
+    });
   });
 
   it("keeps using the product's own server when it has one", async () => {
@@ -135,7 +142,7 @@ describe("with a platform server", () => {
 
     expect((await mail.smtpSettings(merchant.id))?.host).toBe("smtp.own.test");
     expect(await mail.smtpSettings(merchant.id)).not.toHaveProperty("platform");
-    expect(await mail.mailStatus(merchant.ownerId, merchant.id)).toMatchObject({ via: "own", from: "hi@own.test", fallback: true });
+    expect(await mail.mailStatus(merchant.ownerId, merchant.id)).toMatchObject({ via: "own", from: "hi@own.test", fallback: "notify@platform.test" });
     await worker.sendDueEmails(send);
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ host: "smtp.own.test" }), expect.not.objectContaining({ replyTo: expect.anything() }));
   });
@@ -188,7 +195,9 @@ describe("with a platform server", () => {
   it("does not show a platform failure's details to the Owner", async () => {
     const { mail } = await load();
     const settings = { host: "mail.platform.test", port: 587, platform: { ownerId: "o", replyTo: "o@x.co", dailyLimit: null } };
-    expect(mail.mailErrorText(Object.assign(new Error(), { code: "ETIMEDOUT" }), settings)).toBe("The email could not be sent through our mail server.");
+    expect(mail.mailErrorText(Object.assign(new Error(), { code: "ETIMEDOUT" }), settings)).toBe(
+      "The mail server could not send it. Try again later, or use your own mail server."
+    );
   });
 });
 
@@ -213,8 +222,46 @@ describe("the Owner's daily limit", () => {
     expect(held.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
     expect(held.text).toBe("t");
     expect((await db.email.findUniqueOrThrow({ where: { id: first.id } })).status).toBe("SENT");
-    expect(await mail.mailStatus(owner.id, merchant.id)).toMatchObject({ waiting: true, failure: null });
+    expect(await mail.mailStatus(owner.id, merchant.id)).toMatchObject({ waiting: true, dailyLimit: 2, failure: null });
     expect(await mail.mailStatus(owner.id, other.id)).toMatchObject({ waiting: false });
+  });
+
+  it("never holds a password link an affiliate asked for, which works for an hour", async () => {
+    const { mail, notify, worker } = await load();
+    const { owner, merchant } = await product();
+    const { affiliate } = await seedReferral(merchant);
+    await sentEarlier(merchant.id, 1);
+    await sentEarlier(merchant.id, 1);
+    const invite = await queued(merchant.id);
+    await notify.emailPasswordLink(affiliate.id);
+    await db.email.updateMany({ where: { dedupeKey: { startsWith: "password:" } }, data: { nextAttemptAt: new Date(Date.now() - 1000) } });
+    const send = vi.fn(async () => {});
+
+    await worker.sendDueEmails(send);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await db.email.findFirstOrThrow({ where: { dedupeKey: { startsWith: "password:" } } })).toMatchObject({ status: "SENT", sentByPlatform: true });
+    expect(await db.email.findUniqueOrThrow({ where: { id: invite.id } })).toMatchObject({ status: "PENDING", lastError: mail.DAILY_LIMIT_ERROR });
+    expect(await db.email.count({ where: mail.countedSends(owner.id) })).toBe(3);
+  });
+
+  it("sends held emails straight away once the Owner connects their own server", async () => {
+    const { mail, worker } = await load();
+    const { owner, merchant } = await product();
+    await sentEarlier(merchant.id, 1);
+    await sentEarlier(merchant.id, 1);
+    const held = await queued(merchant.id);
+    await worker.sendDueEmails(vi.fn(async () => {}));
+    expect((await db.email.findUniqueOrThrow({ where: { id: held.id } })).nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+
+    const input = { host: "smtp.own.test", port: "465", user: "me", password: "own", from: "hi@own.test" };
+    expect(await mail.connectMail(owner.id, merchant.id, input, async () => {})).toEqual({ sentTo: owner.email });
+    const send = vi.fn(async () => {});
+    await worker.sendDueEmails(send);
+
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ host: "smtp.own.test" }), expect.anything());
+    expect(await db.email.findUniqueOrThrow({ where: { id: held.id } })).toMatchObject({ status: "SENT", sentByPlatform: false });
+    expect(await mail.mailStatus(owner.id, merchant.id)).toMatchObject({ via: "own" });
   });
 
   it("counts only this Owner's sends through the platform server", async () => {
@@ -334,7 +381,7 @@ describe("the settings test email through the platform server", () => {
     await sentEarlier(merchant.id, 1);
     await sentEarlier(merchant.id, 1);
 
-    expect(await mail.sendTestEmail(owner.id, merchant.id, test)).toEqual({ error: "You reached the daily sending limit. Try again later." });
+    expect(await mail.sendTestEmail(owner.id, merchant.id, test)).toEqual({ error: "Your products reached the limit of 2 emails a day. Try again later." });
     expect(test).not.toHaveBeenCalled();
   });
 
