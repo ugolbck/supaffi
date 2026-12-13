@@ -21,8 +21,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `dailyLimitPerOwner` caps what one Owner's products send through it in
   any 24 hours; past it, emails stay queued and go out later, and the
   product's email settings say so. A password link an affiliate asks for
-  is never held. Connecting the product's own server sends held emails
-  straight away.
+  is never held, and a held invite's link lasts its full 3 days from when
+  it goes out. The import page says over how many days invites go out.
+  Connecting the product's own server sends held emails straight away.
   `outbound.blockPrivateAddresses` does not apply to it. Defaults to none,
   so email stays off until the Owner connects a server.
 

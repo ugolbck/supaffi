@@ -160,11 +160,18 @@ export async function sendDueEmails(send: typeof sendWith = sendWith): Promise<v
       // Replies reach the Owner; an email to the Owner needs no Reply-To.
       const toOwner = email.to.toLowerCase() === platform?.replyTo.toLowerCase();
       const message = platform && !toOwner ? { ...email, replyTo: platform.replyTo } : email;
-      const markSent = (client: Prisma.TransactionClient) =>
-        client.email.updateMany({
+      const markSent = async (client: Prisma.TransactionClient) => {
+        await client.email.updateMany({
           where: { id: email.id },
           data: { status: "SENT", sentAt: new Date(), lastError: null, ...(platform ? { sentByPlatform: true } : {}), ...DONE },
         });
+        // The link's life starts now, however long the email waited.
+        if (email.linkTokenId) {
+          await client.$executeRaw`
+            UPDATE "AffiliateLoginToken" SET "expiresAt" = now() + ("expiresAt" - "createdAt")
+            WHERE id = ${email.linkTokenId} AND "usedAt" IS NULL`;
+        }
+      };
       if (platform) {
         sent = await sendWithinLimit(platform, () => send(server, message), markSent);
       } else {

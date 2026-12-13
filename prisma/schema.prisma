@@ -538,6 +538,9 @@ model Email {
   sentAt         DateTime?
   // Went out through mail.platformServer: what the Owner's daily limit counts.
   sentByPlatform Boolean     @default(false)
+  // The AffiliateLoginToken whose link it carries. Its life restarts when the
+  // email goes out, so one held in the queue never arrives expired.
+  linkTokenId    String?
   createdAt      DateTime    @default(now())
 
   @@unique([merchantId, dedupeKey])

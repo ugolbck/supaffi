@@ -407,6 +407,14 @@ export async function sendWithinLimit(
   );
 }
 
+/** The Owner's daily limit when this product sends through the platform's server, else null. */
+export async function platformDailyLimit(merchantId: string): Promise<number | null> {
+  const limit = platformServer()?.dailyLimitPerOwner;
+  if (!limit) return null;
+  const row = await db.merchant.findUnique({ where: { id: merchantId }, select: MAIL_SELECT });
+  return row && !hasOwnServer(row) ? limit : null;
+}
+
 /** A send that went through: whatever failed before works again. */
 export async function clearMailFailure(merchantId: string): Promise<void> {
   await db.merchant.updateMany({ where: { id: merchantId, emailFailure: { not: null } }, data: { emailFailure: null, emailFailedAt: null } });

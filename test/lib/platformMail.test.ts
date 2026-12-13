@@ -245,6 +245,31 @@ describe("the Owner's daily limit", () => {
     expect(await db.email.count({ where: mail.countedSends(owner.id) })).toBe(3);
   });
 
+  it("starts a held link's life when its email goes out, so it never arrives expired", async () => {
+    const { notify, worker } = await load();
+    const { merchant } = await product();
+    const { affiliate } = await seedReferral(merchant);
+    await notify.emailPasswordLink(affiliate.id);
+    const email = await db.email.findFirstOrThrow();
+    const daysAgo = new Date(Date.now() - 4 * 24 * 60 * 60_000);
+    await db.affiliateLoginToken.update({ where: { id: email.linkTokenId! }, data: { createdAt: daysAgo, expiresAt: new Date(daysAgo.getTime() + 60 * 60_000) } });
+    await db.email.update({ where: { id: email.id }, data: { nextAttemptAt: new Date(Date.now() - 1000) } });
+
+    await worker.sendDueEmails(vi.fn(async () => {}));
+
+    const token = await db.affiliateLoginToken.findUniqueOrThrow({ where: { id: email.linkTokenId! } });
+    expect(token.expiresAt.getTime()).toBeGreaterThan(Date.now() + 59 * 60_000);
+    expect(token.expiresAt.getTime()).toBeLessThan(Date.now() + 61 * 60_000);
+  });
+
+  it("gives the import page the daily limit only for a product on the platform's server", async () => {
+    const { mail } = await load();
+    const { merchant } = await product();
+    expect(await mail.platformDailyLimit(merchant.id)).toBe(2);
+    await withOwnServer(merchant.id);
+    expect(await mail.platformDailyLimit(merchant.id)).toBeNull();
+  });
+
   it("sends held emails straight away once the Owner connects their own server", async () => {
     const { mail, worker } = await load();
     const { owner, merchant } = await product();
