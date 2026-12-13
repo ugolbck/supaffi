@@ -865,6 +865,7 @@ function CSignupScreen() {
           durationType: "FOREVER",
           durationMonths: null,
           discount: "20% off for 3 months",
+          tiers: "30% from 10 paying customers · 35% from 25",
         }}
         linkHost="dev.mokkit.co"
         action={cSignupAction}

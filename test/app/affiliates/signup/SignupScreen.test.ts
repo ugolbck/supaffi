@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { durationTerm, formatRate } from "@/app/affiliates/signup/[program]/SignupScreen";
+import { durationTerm, formatRate, tiersLine } from "@/app/affiliates/signup/[program]/SignupScreen";
 
 describe("durationTerm", () => {
   it("reads as an ongoing payment for FOREVER", () => {
@@ -35,5 +35,18 @@ describe("formatRate", () => {
   it("drops trailing zeros", () => {
     expect(formatRate(20)).toBe("20%");
     expect(formatRate(12.5)).toBe("12.5%");
+  });
+});
+
+describe("tiersLine", () => {
+  it("shows the tiers when the program has any", () => {
+    expect(
+      tiersLine({ rate: 20, durationType: "FOREVER", durationMonths: null, tiers: "30% from 10 paying customers · 35% from 25" })
+    ).toBe("Earn more as you bring more paying customers: 30% from 10 paying customers · 35% from 25.");
+  });
+
+  it("shows nothing without tiers", () => {
+    expect(tiersLine({ rate: 20, durationType: "FOREVER", durationMonths: null })).toBeNull();
+    expect(tiersLine({ rate: 20, durationType: "FOREVER", durationMonths: null, tiers: null })).toBeNull();
   });
 });

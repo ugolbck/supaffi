@@ -840,11 +840,10 @@ test("an AI assistant signs in and the owner approves it", async ({ browser }) =
   await expect(owner.getByRole("row", { name: /E2E Assistant Signed in/ })).toBeVisible();
 });
 
-// The product's affiliate pages, since an earlier step moved them.
-const MOVED_DOMAIN = "https://affiliates.shop.test";
-
+// On the Polar product: the Stripe product's site still loads its tracking
+// script from the subdomain an earlier step moved away from.
 test("a fixed amount program pays a flat sum, and more once the affiliate crosses a tier", async ({ browser }) => {
-  await owner.goto(`${ADMIN}/dashboard/products/shop/programs?new=1`);
+  await owner.goto(`${ADMIN}/dashboard/products/polar-shop/programs?new=1`);
   const sheet = owner.getByRole("dialog");
   await sheet.getByLabel("Program name").fill("Flat");
   await sheet.getByLabel("Commission type").click();
@@ -859,8 +858,9 @@ test("a fixed amount program pays a flat sum, and more once the affiliate crosse
   await expect(owner.getByText("$9.00 from 1 paying customer")).toBeVisible();
 
   const dave = await newPage(browser);
-  await dave.goto(`${MOVED_DOMAIN}/affiliates/signup/flat`);
+  await dave.goto(`${POLAR_DOMAIN}/affiliates/signup/flat`);
   await expect(dave.getByText("$7.00")).toBeVisible();
+  await expect(dave.getByText("Earn more as you bring more paying customers: $9.00 from 1 paying customer.")).toBeVisible();
   await dave.getByLabel("Name").fill("Dave");
   await dave.getByLabel("Email").fill("dave@example.com");
   await dave.getByLabel("Password").fill("dave-password-123");
@@ -870,14 +870,14 @@ test("a fixed amount program pays a flat sum, and more once the affiliate crosse
   await expect(dave.getByTestId("tier-progress")).toHaveText("You have 0 paying customers. 1 more to earn $9.00.");
 
   // The first customer earns the flat amount, whatever the sale comes to.
-  const first = await paymentLinkSale(await newPage(browser), { via: "dave", email: "flat-one@example.com", amount: 4400, cardFingerprint: "fp_flat_one" });
+  const first = await polarLinkSale(await newPage(browser), { via: "dave", email: "flat-one@example.com", amount: 4400 });
   expect(first.delivered).toEqual([200]);
-  await owner.goto(`${ADMIN}/dashboard/products/shop/commissions`);
+  await owner.goto(`${ADMIN}/dashboard/products/polar-shop/commissions`);
   await eventually(owner, () => expect(owner.getByRole("cell", { name: "$7.00" })).toBeVisible());
   await eventually(dave, () => expect(dave.getByTestId("tier-progress")).toHaveText("You have 1 paying customer, so you earn the top rate."));
 
   // The tier is reached, so the next customer earns more. The first keeps its amount.
-  const second = await paymentLinkSale(await newPage(browser), { via: "dave", email: "flat-two@example.com", amount: 4600, cardFingerprint: "fp_flat_two" });
+  const second = await polarLinkSale(await newPage(browser), { via: "dave", email: "flat-two@example.com", amount: 4600 });
   expect(second.delivered).toEqual([200]);
   await eventually(owner, () => expect(owner.getByRole("cell", { name: "$9.00" })).toBeVisible());
   await expect(owner.getByRole("cell", { name: "$7.00" })).toHaveCount(1);

@@ -5,7 +5,7 @@ import { uniqueSlug } from "@/lib/slug";
 import type { CouponList } from "@/lib/coupon";
 import { paymentProviderFor } from "@/lib/payments";
 import { decrypt } from "@/lib/crypto";
-import { baseReward, type Reward } from "@/lib/rewards";
+import { baseReward, tiersSummary, type Reward } from "@/lib/rewards";
 
 export type ProgramInput = {
   name: string;
@@ -280,6 +280,8 @@ export type ProgramForSignup = {
   discountLabel: string | null;
   /** The reward, a percentage or a fixed amount. See src/lib/rewards.ts. */
   reward: Reward;
+  /** The tiers in one line, e.g. "30% from 10 paying customers · 35% from 25". Null: no tiers. */
+  tiers: string | null;
 };
 
 export async function getProgramForSignup(
@@ -302,20 +304,24 @@ export async function getProgramForSignup(
       commissionType: true,
       fixedCommissionAmount: true,
       fixedCommissionCurrency: true,
+      rewardTiers: TIERS_SELECT,
     },
   });
   if (!program) return null;
-  const { discountRef, discountLabel, commissionType, fixedCommissionAmount, fixedCommissionCurrency, ...rest } = program;
+  const { discountRef, discountLabel, commissionType, fixedCommissionAmount, fixedCommissionCurrency, rewardTiers, ...rest } =
+    program;
+  const rewardColumns = {
+    commissionType,
+    defaultCommissionRate: program.defaultCommissionRate,
+    fixedCommissionAmount,
+    fixedCommissionCurrency,
+  };
   return {
     ...rest,
     defaultCommissionRate: Number(program.defaultCommissionRate),
     discountLabel: discountRef ? discountLabel : null,
-    reward: baseReward({
-      commissionType,
-      defaultCommissionRate: program.defaultCommissionRate,
-      fixedCommissionAmount,
-      fixedCommissionCurrency,
-    }),
+    reward: baseReward(rewardColumns),
+    tiers: tiersSummary(rewardColumns, rewardTiers),
   };
 }
 

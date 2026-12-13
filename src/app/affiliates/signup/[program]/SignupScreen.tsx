@@ -24,7 +24,14 @@ export type SignupTerms = {
   fixed?: { amount: string; currency: string } | null;
   /** What the affiliate's audience gets with their code. Null: no codes. */
   discount?: string | null;
+  /** The tiers in one line, e.g. "30% from 10 paying customers · 35% from 25". Null: no tiers. */
+  tiers?: string | null;
 };
+
+/** The line under the terms that shows the tiers, or null when there are none. */
+export function tiersLine(terms: SignupTerms): string | null {
+  return terms.tiers ? `Earn more as you bring more paying customers: ${terms.tiers}.` : null;
+}
 
 /** 20.00 reads as "20%", 12.50 as "12.5%". Nobody writes a rate with trailing zeros. */
 export function formatRate(rate: number): string {
@@ -90,6 +97,7 @@ export function SignupScreen({
   canReset?: boolean;
 }) {
   const duration = durationTerm(terms);
+  const tiers = tiersLine(terms);
 
   return (
     <div className="mx-auto grid w-full max-w-[960px] gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-center lg:gap-16">
@@ -111,6 +119,7 @@ export function SignupScreen({
           {/* A reason to join on its own: something to offer an audience. */}
           {terms.discount && <Tile label="Your audience gets" value={terms.discount} hint="with your own promo code" />}
         </div>
+        {tiers && <p className="-mt-3 text-sm text-muted-foreground text-pretty sm:max-w-[440px]">{tiers}</p>}
       </div>
 
       <SignupForm action={action} linkHost={linkHost} invite={invite} canReset={canReset} />
