@@ -120,7 +120,7 @@ export default async function ProductOverviewPage({
     metrics.flagged > 0 && {
       icon: ShieldAlert,
       title: metrics.flagged === 1 ? "1 sale to review" : `${formatCount(metrics.flagged)} sales to review`,
-      detail: "Approve each one or confirm the fraud",
+      detail: "Approve each one or confirm it as fraud",
       href: `/dashboard/products/${merchant.slug}/commissions?status=FLAGGED`,
       urgent: true,
     },
