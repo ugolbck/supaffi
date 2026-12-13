@@ -21,7 +21,6 @@ Have a request? [Open an issue](https://github.com/ugolbck/supaffi/issues).
 | --- | --- |
 | **Applications and sales review** | Approve new affiliates before they go live, and hold sales that look like fraud until you review them. |
 | **Fixed and tiered rewards** | A flat amount per sale, and a higher rate past a sales volume. |
-| **Commissions after fees** | An option per program to pay commissions on the sale minus the payment provider's fee. |
 
 ## Planned
 

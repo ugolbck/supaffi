@@ -21,12 +21,6 @@ held in the same flagged list for the owner to confirm or dismiss.
 A flat amount per sale or per signup, and a higher rate once an affiliate
 passes a sales volume.
 
-### Commissions after fees
-An option per program, off by default, to earn on the sale minus the
-provider's fee. The fee is stored on each payment as the provider reports it
-(Stripe's balance transaction, Polar's order), with a fallback rate when it
-is not reported.
-
 ## Planned
 
 ### Paddle
