@@ -8,6 +8,25 @@ below is not decoration.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- Extensions: `mail.platformServer`, a static hook naming a mail server
+  that every product without its own sends through. Such a product has
+  email on with no setup: notifications, affiliate emails and password
+  links all go out, from that server's address with the product's name as
+  the sender, and affiliates' replies go to the Owner's account email. A product's own
+  server always wins, and removing it falls back to this one. Its optional
+  `dailyLimitPerOwner` caps what one Owner's products send through it in
+  any 24 hours; past it, emails stay queued and go out later, and the
+  product's email settings say so. A password link an affiliate asks for
+  is never held, and a held invite's link lasts its full 3 days from when
+  it goes out. The import page says over how many days invites go out.
+  Connecting the product's own server sends held emails straight away.
+  `outbound.blockPrivateAddresses` does not apply to it. Defaults to none,
+  so email stays off until the Owner connects a server.
+
 ## 0.12.0
 
 ### Added
