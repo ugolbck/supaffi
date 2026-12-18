@@ -14,8 +14,14 @@ export default async function ProgramPausedPage() {
     <CenteredShell>
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">This affiliate program is paused</CardTitle>
-          <CardDescription>Check back later.</CardDescription>
+          <CardTitle className="text-xl">The {merchant.name} affiliate program is paused</CardTitle>
+          <CardDescription>
+            For questions about your earnings, contact {merchant.name} through{" "}
+            <a href={merchant.websiteUrl} className="cursor-pointer underline">
+              their website
+            </a>
+            .
+          </CardDescription>
         </CardHeader>
       </Card>
     </CenteredShell>
