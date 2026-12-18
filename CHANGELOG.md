@@ -8,7 +8,12 @@ below is not decoration.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.13.0
+
+### Security
+
+- The image is rebuilt on Node.js 24.24.0, Node's security release of
+  December 9, which fixes high severity issues in TLS, HTTP/2 and crypto.
 
 ### Added
 
@@ -26,6 +31,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Connecting the product's own server sends held emails straight away.
   `outbound.blockPrivateAddresses` does not apply to it. Defaults to none,
   so email stays off until the Owner connects a server.
+- Extensions: error hooks for an installed error reporter. `errors.register`
+  runs at server startup, `errors.onRequestError` gets every server error with
+  the request reduced first (no cookies, authorization or query strings), and
+  `client.start` runs when the browser loads the app. A hook that fails or
+  takes over 2 seconds never stops the app. Default to none.
+
+### Changed
+
+- The page affiliates see while a product is paused names the program and
+  links to its website for questions about earnings.
 
 ## 0.12.0
 
