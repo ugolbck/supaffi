@@ -11,54 +11,22 @@ costs, then the rest of the program.
 
 ## Up next
 
-### A discount for the referred customer
-Two-sided rewards: a program can apply its discount through affiliate links.
-The click hands the affiliate's code to the tracking script, making it in the
-provider first if they have none, and the script fills it in on Payment Links
-(`prefilled_promo_code`) and Polar checkout links (`discount_code`).
-Checkouts built in code read it from a cookie.
-
-### Payouts
-A minimum payout per program, below which an affiliate is not paid yet, and
-the reason each commission is on hold: holding period, below the minimum, or
-flagged. Recording a payout keeps its method, a reference and a note, and the
-Payouts page gets filters. A payout file in the format PayPal and Wise accept
-for bulk payouts. Paid tools charge 2 to 8% of payouts for this, or keep it
-for their top plans.
-
-### Import from another tool
-Affiliates, their links and their commission history from Rewardful, Tolt,
-FirstPromoter and Affonso: read through their API with the Owner's key,
-preview it, map it to programs, import. Moving costs nothing and nobody's link breaks.
-
-### Paddle
-Polar shipped in 0.8.0 behind the provider layer (src/lib/payments/). Paddle
-is a folder next to stripe/ and polar/ that passes the shared provider test
-kit, plus a fake for the e2e suite.
-
-## Planned
-
-### Commissions after fees
-An option per program, off by default, to earn on the sale minus the
-provider's fee. The fee is stored on each payment as the provider reports it
-(Stripe's balance transaction, Polar's order), with a fallback rate when it
-is not reported.
-
 ### Applications and sales review
 A program can hold new affiliates until the owner approves them, instead of
 choosing between open to anyone and invite only. Sales that look like fraud
 beyond a self-referral (many clicks from one address, disposable emails) are
 held in the same flagged list for the owner to confirm or dismiss.
 
-### Claude and ChatGPT connection
-An MCP server so an owner can ask their AI assistant about the program and act
-on it: top affiliates, what is owed, flagged commissions. Read first, then the
-actions the dashboard already has. Tolt, FirstPromoter, Affonso, Partnero and
-Dub all ship one.
-
 ### Fixed and tiered rewards
 A flat amount per sale or per signup, and a higher rate once an affiliate
 passes a sales volume.
+
+## Planned
+
+### Paddle
+Polar shipped in 0.8.0 behind the provider layer (src/lib/payments/). Paddle
+is a folder next to stripe/ and polar/ that passes the shared provider test
+kit, plus a fake for the e2e suite.
 
 ## Later
 
