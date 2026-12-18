@@ -30,13 +30,13 @@ import { issueResetToken, LINK_TTL_MS } from "@/lib/affiliatePassword";
 
 type Tx = Prisma.TransactionClient;
 
-async function queue(tx: Tx, merchantId: string, emails: { key: string; email: OutgoingEmail }[]): Promise<void> {
+async function queue(tx: Tx, merchantId: string, emails: { key: string; email: OutgoingEmail; linkTokenId?: string }[]): Promise<void> {
   // One plain address per email. Signup accepts loose addresses, and a comma
   // list would otherwise have the product's server copy the email to strangers.
   const sendable = emails.filter(({ email }) => isSingleAddress(email.to));
   if (sendable.length === 0) return;
   await tx.email.createMany({
-    data: sendable.map(({ key, email }) => ({ merchantId, dedupeKey: key, ...email })),
+    data: sendable.map(({ key, email, linkTokenId }) => ({ merchantId, dedupeKey: key, linkTokenId, ...email })),
     skipDuplicates: true,
   });
 }
@@ -297,6 +297,7 @@ export async function emailPasswordLink(affiliateId: string): Promise<boolean> {
     await queue(tx, affiliate.merchant.id, [
       {
         key: `password:${token.id}`,
+        linkTokenId: token.id,
         email: passwordLinkEmail({
           to: affiliate.email,
           product: affiliate.merchant.name,
@@ -345,6 +346,7 @@ export async function inviteAffiliatesWithoutPassword(ownerId: string, merchantI
       await queue(tx, merchant.id, [
         {
           key: `invite:${affiliate.id}`,
+          linkTokenId: token.id,
           email: inviteEmail({
             to: affiliate.email,
             product: merchant.name,

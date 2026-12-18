@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireOwner } from "@/app/requireOwner";
 import { getMerchantForOwnerBySlug } from "@/lib/merchant";
 import { listProgramsForMerchant } from "@/lib/program";
-import { productMail } from "@/lib/mail";
+import { platformDailyLimit, productMail } from "@/lib/mail";
 import { importFetched, latestImport } from "@/lib/import/jobs";
 import { previewImport } from "@/lib/import/preview";
 import { IMPORT_SOURCES, type ImportSourceKey, type ImportSummary } from "@/lib/import/types";
@@ -83,7 +83,14 @@ export default async function ImportPage({
 
   if (job.status === "DONE") {
     const s = job.summary as unknown as ImportSummary;
-    const invited = query.invited && query.invited !== "off" ? `${formatCount(Number(query.invited))} invited.` : null;
+    const invitedCount = query.invited && query.invited !== "off" ? Number(query.invited) : 0;
+    const limit = invitedCount > 0 ? await platformDailyLimit(merchant.id) : null;
+    // Past the shared server's daily limit, invites go out a day's worth at a time.
+    const days = limit && invitedCount > limit ? Math.ceil(invitedCount / limit) : 0;
+    const invited =
+      query.invited && query.invited !== "off"
+        ? `${formatCount(invitedCount)} invited.${days ? ` The emails go out over the next ${days} days, up to ${formatCount(limit!)} a day.` : ""}`
+        : null;
     const mailOn = (await productMail(merchant.id)) !== null;
     const productHref = `/dashboard/products/${merchant.slug}`;
     return (

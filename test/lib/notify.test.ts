@@ -132,6 +132,8 @@ describe("notifications", () => {
     const emails = await db.email.findMany();
     expect(emails.map((e) => [e.to, e.subject])).toEqual([["bob@example.com", "Your Product affiliate account is ready"]]);
     expect(emails.some((e) => e.to === "old@example.com")).toBe(false);
+    const linked = await db.affiliateLoginToken.findUniqueOrThrow({ where: { id: emails[0].linkTokenId! } });
+    expect(linked.affiliateId).toBe(imported.id);
     expect(await db.affiliateLoginToken.count({ where: { affiliateId: imported.id, usedAt: null } })).toBe(2);
     expect(handed).not.toBeNull();
   });
